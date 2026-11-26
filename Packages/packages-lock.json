@@ -1,5 +1,12 @@
 {
   "dependencies": {
+    "com.svermeulen.extenject": {
+      "version": "https://github.com/starikcetin/Extenject.git?path=UnityProject/Assets/Plugins/Zenject",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "f5453b2e2008663c3d6a1bbafa678705eaf5e843"
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.14",
       "depth": 0,

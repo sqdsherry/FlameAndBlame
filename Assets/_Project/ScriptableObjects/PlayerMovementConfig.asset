@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b590aa5d9ff8a3c4abbf41eea17840b6, type: 3}
+  m_Name: PlayerMovementConfig
+  m_EditorClassIdentifier: FlameAndBlame.Runtime::FlameAndBlame.Core.PlayerMovementConfig
+  walkSpeed: 6.5
+  sprintSpeed: 9.5
+  jumpHeight: 1.5
+  gravity: -22
+  lookSensitivity: 0.14
+  groundDrag: 10
+  airDrag: 1.2
+  slamSpeedThreshold: 7.5
+  playerMassPushFactor: 1.2

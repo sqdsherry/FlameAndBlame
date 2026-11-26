@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 73422b02e725a7c49b04c451d6dcc070, type: 3}
+  m_Name: JuiceConfig
+  m_EditorClassIdentifier: FlameAndBlame.Runtime::FlameAndBlame.Core.JuiceConfig
+  recoilShakeIntensity: 0.08
+  slamShakeIntensity: 0.45
+  explosionShakeIntensity: 0.75
+  baseFov: 72
+  maxRecoilFovBoost: 14

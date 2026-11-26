@@ -1,0 +1,98 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace FlameAndBlame.Core
+{
+    public readonly struct WaterHitInfo
+    {
+        public readonly Vector3 Point;
+        public readonly Vector3 Normal;
+        public readonly Vector3 Direction;
+        public readonly float ExtinguishPower;
+        public readonly float PushForce;
+        public readonly float DeltaTime;
+        public readonly GameObject Source;
+
+        public WaterHitInfo(
+            Vector3 point,
+            Vector3 normal,
+            Vector3 direction,
+            float extinguishPower,
+            float pushForce,
+            float deltaTime,
+            GameObject source)
+        {
+            Point = point;
+            Normal = normal;
+            Direction = direction;
+            ExtinguishPower = extinguishPower;
+            PushForce = pushForce;
+            DeltaTime = deltaTime;
+            Source = source;
+        }
+    }
+
+    public interface IWaterInteractable
+    {
+        void OnWaterHit(in WaterHitInfo hitInfo);
+    }
+
+    public interface IKnockbackReceiver
+    {
+        void ApplyImpulse(Vector3 impulse, Vector3 worldHitPoint, GameObject source = null);
+    }
+
+    public interface IInteractable
+    {
+        string PromptText { get; }
+        bool CanInteract(GameObject interactor);
+        void Interact(GameObject interactor);
+    }
+
+    public interface IInputReader
+    {
+        Vector2 MoveInput { get; }
+        Vector2 LookInput { get; }
+        bool IsAttackHeld { get; }
+        bool IsSprintHeld { get; }
+
+        event Action OnJumpPressed;
+        event Action OnInteractPressed;
+        event Action OnDropHosePressed;
+        event Action OnRestartPressed;
+        event Action OnToggleCursorPressed;
+    }
+
+    public interface IGameLoopService
+    {
+        bool HasWon { get; }
+        bool IsCursorLocked { get; }
+        void RestartScene();
+        void ToggleCursorLock();
+        void SetCursorLocked(bool locked);
+    }
+
+    public interface IDamageService
+    {
+        int TotalDamageDollars { get; }
+        void AddDamage(int dollars, Vector3 worldPos);
+    }
+
+    public interface IFireTarget
+    {
+        Vector3 Position { get; }
+        bool IsExtinguished { get; }
+        float Intensity { get; }
+    }
+
+    public interface IFireRegistry
+    {
+        int ActiveFireCount { get; }
+        int TotalFireCount { get; }
+        IReadOnlyList<IFireTarget> Fires { get; }
+        void Register(IFireTarget fire);
+        void Unregister(IFireTarget fire);
+        void NotifyFireStateChanged(IFireTarget fire, bool extinguishedNow);
+    }
+}
