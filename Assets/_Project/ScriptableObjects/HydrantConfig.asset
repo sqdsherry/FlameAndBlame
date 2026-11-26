@@ -18,10 +18,10 @@ MonoBehaviour:
   extinguishPowerPerSec: 0.55
   propPushForce: 26
   teammateImpulse: 14
-  playerRecoilAccel: 16
-  airRecoilMultiplier: 2.1
-  maxUpwardRecoilSpeed: 11
-  pressureBuildSpeed: 0.22
+  playerRecoilAccel: 18.5
+  airRecoilMultiplier: 2.4
+  maxUpwardRecoilSpeed: 13.5
+  pressureBuildSpeed: 0.18
   pressureCoolSpeed: 0.35
   overpressureBurstThreshold: 1
   rogueHoseDuration: 4.5

@@ -11,6 +11,7 @@ namespace FlameAndBlame.Juice
         private JuiceConfig _config;
         private float _trauma;
         private float _targetFovBoost;
+        private float _landingDipOffset;
         private Vector3 _baseLocalPosition;
 
         [Inject]
@@ -35,6 +36,11 @@ namespace FlameAndBlame.Juice
             _targetFovBoost = Mathf.Clamp01(normalizedBoost);
         }
 
+        public void AddLandingDip(float amount)
+        {
+            _landingDipOffset = Mathf.Clamp(_landingDipOffset - Mathf.Abs(amount), -0.45f, 0f);
+        }
+
         private void LateUpdate()
         {
             if (_config == null || _camera == null)
@@ -54,7 +60,8 @@ namespace FlameAndBlame.Juice
 
             float roll = (Mathf.PerlinNoise(t, t * 0.7f) - 0.5f) * 2f * (shake * 5.5f);
 
-            transform.localPosition = _baseLocalPosition + offset;
+            _landingDipOffset = Mathf.Lerp(_landingDipOffset, 0f, Time.deltaTime * 10f);
+            transform.localPosition = _baseLocalPosition + offset + Vector3.up * _landingDipOffset;
             transform.localRotation = Quaternion.Euler(0f, 0f, roll);
 
             float targetFov = _config.baseFov + _config.maxRecoilFovBoost * _targetFovBoost;

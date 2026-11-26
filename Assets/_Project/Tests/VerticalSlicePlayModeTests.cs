@@ -220,5 +220,186 @@ namespace FlameAndBlame.Tests
             Assert.AreEqual(7, newCtx.Container.Resolve<IFireRegistry>().ActiveFireCount);
             Assert.AreEqual(0, newCtx.Container.Resolve<IDamageService>().TotalDamageDollars);
         }
+
+        [UnityTest]
+        public IEnumerator Trampoline_BouncesPlayer_And_Teammate()
+        {
+            TrampolineBouncePad trampoline = Object.FindFirstObjectByType<TrampolineBouncePad>();
+            Assert.IsNotNull(trampoline, "TrampolineBouncePad must exist in MainGameScene");
+
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+            CharacterController cc = motor.GetComponent<CharacterController>();
+            cc.enabled = false;
+            motor.transform.position = trampoline.transform.position + Vector3.up * 1.45f;
+            cc.enabled = true;
+
+            float maxPlayerY = motor.transform.position.y;
+            float maxExternalY = 0f;
+            float timeout = Time.time + 1.5f;
+            while (Time.time < timeout)
+            {
+                maxPlayerY = Mathf.Max(maxPlayerY, motor.transform.position.y);
+                maxExternalY = Mathf.Max(maxExternalY, motor.ExternalVelocity.y);
+                if (maxExternalY >= 13.5f && maxPlayerY >= 3.6f)
+                {
+                    break;
+                }
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.GreaterOrEqual(maxExternalY, 13.5f, "Trampoline must launch player upward via LaunchExternal");
+            Assert.GreaterOrEqual(maxPlayerY, 3.6f, "Trampoline bounce must carry player toward 2nd-floor height");
+
+            yield return new WaitForSeconds(0.35f);
+
+            TeammatePhysicsHybrid bob = Object.FindFirstObjectByType<TeammatePhysicsHybrid>();
+            NavMeshAgent bobAgent = bob.GetComponent<NavMeshAgent>();
+            bobAgent.enabled = false;
+            bob.transform.position = trampoline.transform.position + Vector3.up * 0.75f;
+            bobAgent.enabled = true;
+
+            float bobTimeout = Time.time + 0.6f;
+            while (bob.CurrentState != TeammatePhysicsHybrid.TeammateState.Tumbling && Time.time < bobTimeout)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.AreEqual(TeammatePhysicsHybrid.TeammateState.Tumbling, bob.CurrentState, "Trampoline must knock Bob into Tumbling");
+            Assert.Greater(bob.GetComponent<Rigidbody>().linearVelocity.y, 4.0f, "Bob must launch upward from trampoline");
+        }
+
+        [UnityTest]
+        public IEnumerator BreakableFloorSection_BreaksOnWater_CarvesNavMesh_And_AddsDamage()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IDamageService damageService = ctx.Container.Resolve<IDamageService>();
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+
+            BreakableFloorSection section = Object.FindObjectsByType<BreakableFloorSection>(FindObjectsSortMode.None)
+                .FirstOrDefault(s => s.name == "BreakableFloor_Center");
+            Assert.IsNotNull(section, "BreakableFloor_Center must exist in MainGameScene");
+            Assert.IsFalse(section.IsBroken);
+            Assert.IsFalse(section.NavObstacle.enabled, "NavMeshObstacle must start disabled while floor is intact");
+
+            // Stand on solid 2nd-floor slab south of BreakableFloor_Center and look down at it
+            CharacterController cc = motor.GetComponent<CharacterController>();
+            cc.enabled = false;
+            motor.transform.position = new Vector3(0f, 4.95f, -1.2f);
+            motor.transform.rotation = Quaternion.identity;
+            cc.enabled = true;
+
+            // Pitch camera down ~35 deg toward BreakableFloor_Center (0, 3.9, 1.5)
+            float pitchTimeout = Time.time + 1.0f;
+            while (Time.time < pitchTimeout)
+            {
+                float curPitch = motor.CameraPivot.localEulerAngles.x;
+                if (curPitch >= 32f && curPitch < 90f)
+                {
+                    break;
+                }
+                InputSystem.QueueStateEvent(_mouse, new MouseState { delta = new Vector2(0f, -80f) });
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(_mouse, new MouseState());
+            yield return null;
+
+            int initialDamage = damageService.TotalDamageDollars;
+            float timeout = Time.time + 3.0f;
+            while (Time.time < timeout && !section.IsBroken)
+            {
+                InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, true));
+                InputSystem.Update();
+                yield return new WaitForFixedUpdate();
+            }
+
+            InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, false));
+            InputSystem.Update();
+            yield return null;
+
+            Assert.IsTrue(section.IsBroken, "Continuous water jet must break BreakableFloorSection");
+            Assert.IsTrue(section.NavObstacle.enabled, "NavMeshObstacle must enable on breach");
+            Assert.IsTrue(section.NavObstacle.carving, "NavMeshObstacle must carve NavMesh on breach");
+            Assert.GreaterOrEqual(damageService.TotalDamageDollars, initialDamage + 380, "Floor breach must record dollar damage");
+        }
+
+        [UnityTest]
+        public IEnumerator HydroJump_ReachesSecondFloorHeight_WithoutFallDamage()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IDamageService damageService = ctx.Container.Resolve<IDamageService>();
+            SignalBus signalBus = ctx.Container.Resolve<SignalBus>();
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+
+            bool sawHardLanding = false;
+            void OnLanded(PlayerLandedSignal sig) => sawHardLanding = true;
+            signalBus.Subscribe<PlayerLandedSignal>(OnLanded);
+
+            try
+            {
+                CharacterController cc = motor.GetComponent<CharacterController>();
+                cc.enabled = false;
+                motor.transform.position = new Vector3(0f, 1.0f, -10.5f);
+                motor.transform.rotation = Quaternion.identity;
+                cc.enabled = true;
+
+                // Wait for grounded settle
+                for (int i = 0; i < 6; i++)
+                {
+                    yield return new WaitForFixedUpdate();
+                }
+
+                // Aim straight down (+85 deg pitch)
+                float pitchTimeout = Time.time + 1.0f;
+                while (Time.time < pitchTimeout)
+                {
+                    float curPitch = motor.CameraPivot.localEulerAngles.x;
+                    if (curPitch >= 80f && curPitch < 90f)
+                    {
+                        break;
+                    }
+                    InputSystem.QueueStateEvent(_mouse, new MouseState { delta = new Vector2(0f, -180f) });
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(_mouse, new MouseState());
+                yield return null;
+
+                // Jump + hold LMB downward for Hydro-Jump
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Space));
+                InputSystem.Update();
+                yield return new WaitForFixedUpdate();
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                InputSystem.Update();
+
+                float maxY = motor.transform.position.y;
+                float startTime = Time.time;
+                while (Time.time - startTime < 1.35f)
+                {
+                    InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, true));
+                    InputSystem.Update();
+                    maxY = Mathf.Max(maxY, motor.transform.position.y);
+                    yield return new WaitForFixedUpdate();
+                }
+
+                InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, false));
+                InputSystem.Update();
+
+                Assert.GreaterOrEqual(maxY, 3.8f, "Hydro-Jump must lift player to 2nd-floor height (>= 3.8m)");
+
+                // Fall back to ground and verify zero fall damage + hard landing juice signal
+                float fallTimeout = Time.time + 3.0f;
+                while (!motor.IsGrounded && Time.time < fallTimeout)
+                {
+                    yield return new WaitForFixedUpdate();
+                }
+
+                Assert.IsTrue(motor.IsGrounded, "Player should land cleanly on yard ground");
+                Assert.IsTrue(sawHardLanding, "Hard landing from 2nd-floor height should fire PlayerLandedSignal");
+                Assert.AreEqual(0, damageService.TotalDamageDollars, "Falling from height must not cause any HP/damage penalty");
+            }
+            finally
+            {
+                signalBus.TryUnsubscribe<PlayerLandedSignal>(OnLanded);
+            }
+        }
     }
 }

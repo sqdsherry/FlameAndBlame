@@ -27,6 +27,9 @@ namespace FlameAndBlame.Core
             Container.DeclareSignal<FireExtinguishedOneSignal>().OptionalSubscriber();
             Container.DeclareSignal<AllFiresExtinguishedSignal>().OptionalSubscriber();
             Container.DeclareSignal<InteractionPromptSignal>().OptionalSubscriber();
+            Container.DeclareSignal<PlayerLandedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<TrampolineBounceSignal>().OptionalSubscriber();
+            Container.DeclareSignal<FloorBreachedSignal>().OptionalSubscriber();
 
             Container.BindInterfacesAndSelfTo<PlayerInputReader>().AsSingle();
             Container.BindInterfacesAndSelfTo<FireRegistry>().AsSingle();

@@ -115,4 +115,42 @@ namespace FlameAndBlame.Core
             PromptText = promptText;
         }
     }
+
+    public readonly struct PlayerLandedSignal
+    {
+        public readonly float FallSpeed;
+        public readonly Vector3 WorldPos;
+
+        public PlayerLandedSignal(float fallSpeed, Vector3 worldPos)
+        {
+            FallSpeed = fallSpeed;
+            WorldPos = worldPos;
+        }
+    }
+
+    public readonly struct TrampolineBounceSignal
+    {
+        public readonly Vector3 WorldPos;
+        public readonly float LaunchSpeed;
+        public readonly bool IsPlayer;
+
+        public TrampolineBounceSignal(Vector3 worldPos, float launchSpeed, bool isPlayer)
+        {
+            WorldPos = worldPos;
+            LaunchSpeed = launchSpeed;
+            IsPlayer = isPlayer;
+        }
+    }
+
+    public readonly struct FloorBreachedSignal
+    {
+        public readonly Vector3 WorldPos;
+        public readonly int DamageDollars;
+
+        public FloorBreachedSignal(Vector3 worldPos, int damageDollars)
+        {
+            WorldPos = worldPos;
+            DamageDollars = damageDollars;
+        }
+    }
 }

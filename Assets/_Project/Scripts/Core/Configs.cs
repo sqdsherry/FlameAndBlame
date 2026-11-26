@@ -11,8 +11,10 @@ namespace FlameAndBlame.Core
         public float gravity = -22f;
         public float lookSensitivity = 0.14f;
         public float groundDrag = 10f;
-        public float airDrag = 1.2f;
+        public float airDrag = 0.85f;
         public float slamSpeedThreshold = 7.5f;
         public float playerMassPushFactor = 1.2f;
+        public float climbSpeed = 5.5f;
+        public float hardLandingSpeedThreshold = 9.5f;
     }
 }

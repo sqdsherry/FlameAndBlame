@@ -48,6 +48,11 @@ namespace FlameAndBlame.Editor
             public Material VisorDark;
             public Material WaterStream;
             public Material SoftParticle;
+            public Material Asphalt;
+            public Material TrampolineBlue;
+            public Material EvacPadYellow;
+            public Material BreakableWood;
+            public Material BeaconBlue;
         }
 
         [MenuItem("Tools/FlameAndBlame/Build MainGameScene")]
@@ -62,12 +67,13 @@ namespace FlameAndBlame.Editor
             MaterialPalette palette = CreateMaterials();
 
             BuildLighting();
-            GameObject envRoot = BuildEnvironment(palette);
+            GameObject envRoot = BuildEnvironment(palette, out Transform truckHoseAnchor);
+            BuildLadder(palette);
+            BuildTrampoline(palette);
             BakeNavMesh(envRoot);
 
-            Transform wallHoseAnchor = BuildWallHydrant(palette);
             FirstPersonMotor playerMotor = BuildPlayer(palette, out CameraJuiceController cameraJuice, out HoseInteractor hoseInteractor, out Transform holdPivot);
-            HydrantNozzle nozzle = BuildHydrantNozzle(palette, holdPivot, wallHoseAnchor);
+            HydrantNozzle nozzle = BuildHydrantNozzle(palette, holdPivot, truckHoseAnchor);
             WireInitialNozzle(hoseInteractor, nozzle);
 
             BuildPropsAndCanisters(palette);
@@ -148,7 +154,18 @@ namespace FlameAndBlame.Editor
         private static GameConfigsInstaller CreateOrLoadConfigs()
         {
             PlayerMovementConfig playerCfg = CreateOrLoadAsset<PlayerMovementConfig>($"{SoFolder}/PlayerMovementConfig.asset");
+            playerCfg.airDrag = 0.85f;
+            playerCfg.climbSpeed = 5.5f;
+            playerCfg.hardLandingSpeedThreshold = 9.5f;
+            EditorUtility.SetDirty(playerCfg);
+
             HydrantConfig hydrantCfg = CreateOrLoadAsset<HydrantConfig>($"{SoFolder}/HydrantConfig.asset");
+            hydrantCfg.playerRecoilAccel = 18.5f;
+            hydrantCfg.airRecoilMultiplier = 2.4f;
+            hydrantCfg.maxUpwardRecoilSpeed = 13.5f;
+            hydrantCfg.pressureBuildSpeed = 0.18f;
+            EditorUtility.SetDirty(hydrantCfg);
+
             FireConfig fireCfg = CreateOrLoadAsset<FireConfig>($"{SoFolder}/FireConfig.asset");
             TeammateConfig teammateCfg = CreateOrLoadAsset<TeammateConfig>($"{SoFolder}/TeammateConfig.asset");
             JuiceConfig juiceCfg = CreateOrLoadAsset<JuiceConfig>($"{SoFolder}/JuiceConfig.asset");
@@ -197,7 +214,12 @@ namespace FlameAndBlame.Editor
                 HelmetYellow = CreateOrLoadLitMatWithSmoothness("Mat_TeammateHelmet", new Color(1.0f, 0.83f, 0.12f), 0.6f),
                 VisorDark = CreateUrpLitMat("Mat_TeammateVisor", new Color(0.15f, 0.18f, 0.22f)),
                 WaterStream = CreateWaterStreamMat("Mat_WaterStream", softCircle),
-                SoftParticle = CreateParticleMat("Mat_SoftParticle", softCircle)
+                SoftParticle = CreateParticleMat("Mat_SoftParticle", softCircle),
+                Asphalt = CreateUrpLitMat("Mat_Asphalt", new Color(0.24f, 0.25f, 0.28f)),
+                TrampolineBlue = CreateOrLoadLitMatWithSmoothness("Mat_TrampolineBlue", new Color(0.14f, 0.62f, 0.94f), 0.55f),
+                EvacPadYellow = CreateUrpLitMat("Mat_EvacPadYellow", new Color(0.88f, 0.82f, 0.16f)),
+                BreakableWood = CreateOrLoadLitMatWithSmoothness("Mat_BreakableWood", new Color(0.62f, 0.44f, 0.27f), 0.22f),
+                BeaconBlue = CreateOrLoadLitMatWithSmoothness("Mat_BeaconBlue", new Color(0.18f, 0.48f, 1.0f), 0.7f)
             };
             return p;
         }
@@ -359,9 +381,14 @@ namespace FlameAndBlame.Editor
 
             Vector3[] lightPositions =
             {
-                new Vector3(-4.5f, 4.1f, -2.0f),
-                new Vector3(4.5f, 4.1f, -2.0f),
-                new Vector3(0.0f, 4.1f, 3.8f)
+                // Floor 1 lights
+                new Vector3(-4.5f, 3.55f, -1.0f),
+                new Vector3(4.5f, 3.55f, -1.0f),
+                new Vector3(0.0f, 3.55f, 4.8f),
+                // Floor 2 lights
+                new Vector3(-4.5f, 7.45f, 0.0f),
+                new Vector3(4.5f, 7.45f, 0.0f),
+                new Vector3(0.0f, 7.45f, 5.2f)
             };
 
             for (int i = 0; i < lightPositions.Length; i++)
@@ -371,37 +398,361 @@ namespace FlameAndBlame.Editor
                 Light pt = ptGo.AddComponent<Light>();
                 pt.type = LightType.Point;
                 pt.color = new Color(1.0f, 0.94f, 0.84f);
-                pt.intensity = 12f;
-                pt.range = 14f;
+                pt.intensity = 11f;
+                pt.range = 15f;
                 pt.shadows = LightShadows.None;
             }
         }
 
-        private static GameObject BuildEnvironment(MaterialPalette p)
+        private static GameObject BuildEnvironment(MaterialPalette p, out Transform truckHoseAnchor)
         {
             GameObject root = new GameObject("Environment");
             root.layer = GameLayers.Environment;
 
-            CreateStaticBox(root.transform, "Floor", new Vector3(0f, -0.25f, 0f), new Vector3(18f, 0.5f, 14f), p.Floor);
-            CreateStaticBox(root.transform, "Ceiling", new Vector3(0f, 5.25f, 0f), new Vector3(18f, 0.5f, 14f), p.Wall);
+            // 1. Yard & Perimeter Fence (Z = -18 .. -5)
+            CreateStaticBox(root.transform, "YardGround", new Vector3(0f, -0.25f, -11.5f), new Vector3(22f, 0.5f, 13f), p.Asphalt);
+            CreateStaticBox(root.transform, "Fence_West", new Vector3(-10.8f, 0.5f, -11.5f), new Vector3(0.35f, 1.0f, 13f), p.Beam);
+            CreateStaticBox(root.transform, "Fence_East", new Vector3(10.8f, 0.5f, -11.5f), new Vector3(0.35f, 1.0f, 13f), p.Beam);
+            CreateStaticBox(root.transform, "Fence_South", new Vector3(0f, 0.5f, -17.8f), new Vector3(21.8f, 1.0f, 0.35f), p.Beam);
 
-            CreateStaticBox(root.transform, "Wall_North", new Vector3(0f, 2.5f, 7.25f), new Vector3(18.5f, 5f, 0.5f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_South", new Vector3(0f, 2.5f, -7.25f), new Vector3(18.5f, 5f, 0.5f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_East", new Vector3(9.25f, 2.5f, 0f), new Vector3(0.5f, 5f, 14.5f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_West", new Vector3(-9.25f, 2.5f, 0f), new Vector3(0.5f, 5f, 14.5f), p.Wall);
+            // 2. FireTruck & EvacuationZonePad in Yard
+            truckHoseAnchor = BuildFireTruck(root.transform, p);
+            BuildEvacuationZonePad(p);
 
-            for (int i = -1; i <= 1; i++)
+            // 3. House Floor 1 & Roof (X = -8.5..8.5, Z = -5.0..9.0)
+            CreateStaticBox(root.transform, "Floor_1", new Vector3(0f, -0.25f, 2.0f), new Vector3(18f, 0.5f, 14.5f), p.Floor);
+            CreateStaticBox(root.transform, "Roof", new Vector3(0f, 8.25f, 2.0f), new Vector3(18.5f, 0.5f, 14.5f), p.Wall);
+
+            // 4. Exterior Walls (North, West, East, South Facade with doorway & 2nd floor windows)
+            CreateStaticBox(root.transform, "Wall_North", new Vector3(0f, 4.0f, 9.25f), new Vector3(18.5f, 8.0f, 0.5f), p.Wall);
+
+            // West Wall (side window on Floor 2: Z = 0.5..3.5, Y = 4.5..6.8)
+            CreateStaticBox(root.transform, "Wall_West_F1", new Vector3(-8.75f, 2.0f, 2.0f), new Vector3(0.5f, 4.0f, 14.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_West_F2_S", new Vector3(-8.75f, 6.0f, -2.25f), new Vector3(0.5f, 4.0f, 5.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_West_F2_N", new Vector3(-8.75f, 6.0f, 6.5f), new Vector3(0.5f, 4.0f, 6.0f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_West_F2_Sill", new Vector3(-8.75f, 4.25f, 2.0f), new Vector3(0.5f, 0.5f, 3.0f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_West_F2_Head", new Vector3(-8.75f, 7.4f, 2.0f), new Vector3(0.5f, 1.2f, 3.0f), p.Wall);
+
+            // East Wall (side window on Floor 2: Z = 0.5..3.5, Y = 4.5..6.8)
+            CreateStaticBox(root.transform, "Wall_East_F1", new Vector3(8.75f, 2.0f, 2.0f), new Vector3(0.5f, 4.0f, 14.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_East_F2_S", new Vector3(8.75f, 6.0f, -2.25f), new Vector3(0.5f, 4.0f, 5.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_East_F2_N", new Vector3(8.75f, 6.0f, 6.5f), new Vector3(0.5f, 4.0f, 6.0f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_East_F2_Sill", new Vector3(8.75f, 4.25f, 2.0f), new Vector3(0.5f, 0.5f, 3.0f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_East_F2_Head", new Vector3(8.75f, 7.4f, 2.0f), new Vector3(0.5f, 1.2f, 3.0f), p.Wall);
+
+            // South Facade (Z = -5.25): Main entrance X = -1.6..+1.6, West Window X = -5.6..-2.8, East Window X = +2.6..+5.8
+            CreateStaticBox(root.transform, "Wall_South_F1_L", new Vector3(-5.3f, 2.0f, -5.25f), new Vector3(7.4f, 4.0f, 0.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_South_F1_R", new Vector3(5.3f, 2.0f, -5.25f), new Vector3(7.4f, 4.0f, 0.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_South_F1_Lintel", new Vector3(0f, 3.6f, -5.25f), new Vector3(3.2f, 0.8f, 0.5f), p.Wall);
+
+            CreateStaticBox(root.transform, "Wall_South_F2_FarW", new Vector3(-7.3f, 6.0f, -5.25f), new Vector3(3.4f, 4.0f, 0.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_South_F2_WinW_Head", new Vector3(-4.2f, 7.4f, -5.25f), new Vector3(2.8f, 1.2f, 0.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_South_F2_Center", new Vector3(-0.1f, 6.0f, -5.25f), new Vector3(5.4f, 4.0f, 0.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_South_F2_WinE_Head", new Vector3(4.2f, 7.4f, -5.25f), new Vector3(3.2f, 1.2f, 0.5f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_South_F2_FarE", new Vector3(7.4f, 6.0f, -5.25f), new Vector3(3.2f, 4.0f, 0.5f), p.Wall);
+
+            // Decorative non-colliding window trim
+            CreateVisualTrim(root.transform, "WinTrim_W_L", new Vector3(-5.55f, 5.4f, -5.25f), new Vector3(0.12f, 2.8f, 0.56f), p.Wood);
+            CreateVisualTrim(root.transform, "WinTrim_W_R", new Vector3(-2.85f, 5.4f, -5.25f), new Vector3(0.12f, 2.8f, 0.56f), p.Wood);
+            CreateVisualTrim(root.transform, "WinTrim_E_L", new Vector3(2.65f, 5.4f, -5.25f), new Vector3(0.12f, 2.8f, 0.56f), p.Wood);
+            CreateVisualTrim(root.transform, "WinTrim_E_R", new Vector3(5.75f, 5.4f, -5.25f), new Vector3(0.12f, 2.8f, 0.56f), p.Wood);
+
+            // 5. Floor 2 Slabs around Stairwell (X = 5.8..8.5, Z = -0.5..5.4) and 3 BreakableFloorSections
+            // South Band (Z = -5.0..0.0)
+            CreateStaticBox(root.transform, "Floor2_SouthMain", new Vector3(-1.35f, 3.9f, -2.5f), new Vector3(14.3f, 0.2f, 5.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_SouthEast", new Vector3(7.15f, 3.9f, -2.75f), new Vector3(2.7f, 0.2f, 4.5f), p.Floor);
+
+            // Middle Band (Z = 0.0..3.0) with West & Center breakable holes
+            CreateStaticBox(root.transform, "Floor2_Mid_FarW", new Vector3(-7.5f, 3.9f, 1.5f), new Vector3(2.0f, 0.2f, 3.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_Mid_Between", new Vector3(-2.5f, 3.9f, 1.5f), new Vector3(2.0f, 0.2f, 3.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_Mid_East", new Vector3(3.65f, 3.9f, 1.5f), new Vector3(4.3f, 0.2f, 3.0f), p.Floor);
+
+            // North Band (Z = 3.0..9.0) with East breakable hole (X = 2.3..5.3, Z = 4.0..7.0)
+            CreateStaticBox(root.transform, "Floor2_North_Strip", new Vector3(-1.35f, 3.9f, 3.5f), new Vector3(14.3f, 0.2f, 1.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_North_W", new Vector3(-3.1f, 3.9f, 5.5f), new Vector3(10.8f, 0.2f, 3.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_North_StairEdge", new Vector3(5.55f, 3.9f, 5.5f), new Vector3(0.5f, 0.2f, 3.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_North_Landing", new Vector3(7.15f, 3.9f, 7.2f), new Vector3(2.7f, 0.2f, 3.6f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_North_Back", new Vector3(-1.35f, 3.9f, 8.0f), new Vector3(14.3f, 0.2f, 2.0f), p.Floor);
+
+            // 6. 3 BreakableFloorSections inside the real openings
+            BuildBreakableFloorSection(root.transform, "BreakableFloor_West", new Vector3(-5.0f, 3.9f, 1.5f), new Vector3(3.0f, 0.2f, 3.0f), p);
+            BuildBreakableFloorSection(root.transform, "BreakableFloor_Center", new Vector3(0.0f, 3.9f, 1.5f), new Vector3(3.0f, 0.2f, 3.0f), p);
+            BuildBreakableFloorSection(root.transform, "BreakableFloor_East", new Vector3(3.8f, 3.9f, 5.5f), new Vector3(3.0f, 0.2f, 3.0f), p);
+
+            // 7. Interior Stairs Ramp (~36.5 deg) at X = 7.2, Z = 0.0 -> 5.4, Y = 0.0 -> 4.0
+            GameObject ramp = CreateStaticBox(root.transform, "InteriorStairsRamp", new Vector3(7.2f, 1.90f, 2.77f), new Vector3(2.4f, 0.25f, 6.75f), p.Counter);
+            ramp.transform.localRotation = Quaternion.Euler(-36.53f, 0f, 0f);
+            for (int s = 0; s < 12; s++)
             {
-                CreateStaticBox(root.transform, $"CeilingBeam_{i + 2}", new Vector3(0f, 4.7f, i * 4.2f), new Vector3(17.8f, 0.45f, 0.45f), p.Beam);
+                float frac = (s + 0.5f) / 12f;
+                GameObject step = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                step.name = $"StairTread_{s + 1}";
+                Object.DestroyImmediate(step.GetComponent<Collider>());
+                step.transform.SetParent(root.transform, false);
+                step.transform.localPosition = new Vector3(7.2f, frac * 4.0f - 0.1f, frac * 5.4f);
+                step.transform.localScale = new Vector3(2.35f, 0.18f, 0.45f);
+                step.GetComponent<Renderer>().sharedMaterial = p.Wood;
+                step.isStatic = true;
+            }
+            CreateStaticBox(root.transform, "StairwellRailing", new Vector3(5.75f, 4.45f, 2.3f), new Vector3(0.14f, 0.9f, 5.6f), p.Beam);
+
+            // Ceiling beams on Floor 1 & Floor 2
+            CreateStaticBox(root.transform, "RoofBeam_1", new Vector3(0f, 7.8f, -1.5f), new Vector3(17.6f, 0.38f, 0.4f), p.Beam);
+            CreateStaticBox(root.transform, "RoofBeam_2", new Vector3(0f, 7.8f, 4.5f), new Vector3(17.6f, 0.38f, 0.4f), p.Beam);
+
+            // Kitchen counters & office partition on Floor 1
+            CreateStaticBox(root.transform, "KitchenCounter_Main", new Vector3(-4.8f, 0.55f, 3.2f), new Vector3(4.2f, 1.1f, 1.1f), p.Counter);
+            CreateStaticBox(root.transform, "KitchenCounter_Side", new Vector3(-6.4f, 0.55f, 1.2f), new Vector3(1.0f, 1.1f, 3.2f), p.Counter);
+            CreateStaticBox(root.transform, "OfficePartition", new Vector3(4.6f, 0.85f, 4.0f), new Vector3(0.35f, 1.7f, 3.6f), p.Beam);
+
+            SetLayerRecursiveKeepProps(root, GameLayers.Environment);
+            return root;
+        }
+
+        private static Transform BuildFireTruck(Transform envParent, MaterialPalette p)
+        {
+            GameObject truck = new GameObject("FireTruck");
+            truck.transform.SetParent(envParent, false);
+            truck.transform.position = new Vector3(-6.0f, 0f, -13.0f);
+            truck.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+
+            CreateStaticBox(truck.transform, "TruckBody", new Vector3(0f, 1.15f, -0.4f), new Vector3(2.4f, 1.65f, 4.6f), p.HydrantRed);
+            CreateStaticBox(truck.transform, "TruckCab", new Vector3(0f, 1.05f, 2.8f), new Vector3(2.3f, 1.45f, 1.7f), p.HydrantRed);
+            CreateStaticBox(truck.transform, "TruckWindshield", new Vector3(0f, 1.3f, 3.66f), new Vector3(2.0f, 0.65f, 0.08f), p.VisorDark);
+            CreateStaticBox(truck.transform, "TruckBumper", new Vector3(0f, 0.42f, 3.75f), new Vector3(2.45f, 0.25f, 0.22f), p.Metal);
+
+            // Roof ladder on truck
+            CreateStaticBox(truck.transform, "TruckRoofLadder_L", new Vector3(-0.35f, 2.06f, -0.4f), new Vector3(0.08f, 0.12f, 4.2f), p.Metal);
+            CreateStaticBox(truck.transform, "TruckRoofLadder_R", new Vector3(0.35f, 2.06f, -0.4f), new Vector3(0.08f, 0.12f, 4.2f), p.Metal);
+
+            // Lightbar beacons
+            CreateStaticBox(truck.transform, "Beacon_Red", new Vector3(-0.55f, 1.88f, 2.8f), new Vector3(0.45f, 0.22f, 0.35f), p.HydrantRed);
+            CreateStaticBox(truck.transform, "Beacon_Blue", new Vector3(0.55f, 1.88f, 2.8f), new Vector3(0.45f, 0.22f, 0.35f), p.BeaconBlue);
+
+            // Wheels
+            Vector3[] wheelOffsets =
+            {
+                new Vector3(-1.18f, 0.45f, -1.8f),
+                new Vector3(1.18f, 0.45f, -1.8f),
+                new Vector3(-1.18f, 0.45f, 2.4f),
+                new Vector3(1.18f, 0.45f, 2.4f)
+            };
+            for (int i = 0; i < wheelOffsets.Length; i++)
+            {
+                GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                wheel.name = $"Wheel_{i + 1}";
+                wheel.transform.SetParent(truck.transform, false);
+                wheel.transform.localPosition = wheelOffsets[i];
+                wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                wheel.transform.localScale = new Vector3(0.9f, 0.16f, 0.9f);
+                wheel.GetComponent<Renderer>().sharedMaterial = p.HoseRubber;
+                wheel.isStatic = true;
             }
 
-            // Kitchen/office counters and partition
-            CreateStaticBox(root.transform, "KitchenCounter_Main", new Vector3(-5.6f, 0.55f, 3.2f), new Vector3(4.2f, 1.1f, 1.1f), p.Counter);
-            CreateStaticBox(root.transform, "KitchenCounter_Side", new Vector3(-7.2f, 0.55f, 1.2f), new Vector3(1.0f, 1.1f, 3.2f), p.Counter);
-            CreateStaticBox(root.transform, "OfficePartition", new Vector3(4.8f, 0.85f, 2.2f), new Vector3(0.35f, 1.7f, 4.0f), p.Beam);
+            // Hose reel & anchor on north-facing side of truck (local -X when rotated +90 deg Y)
+            GameObject reel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            reel.name = "HoseReelOutlet";
+            reel.transform.SetParent(truck.transform, false);
+            reel.transform.localPosition = new Vector3(-1.28f, 0.95f, 0.4f);
+            reel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            reel.transform.localScale = new Vector3(0.42f, 0.16f, 0.42f);
+            reel.GetComponent<Renderer>().sharedMaterial = p.Brass;
+            reel.isStatic = true;
 
-            SetLayerRecursive(root, GameLayers.Environment);
-            return root;
+            GameObject anchor = new GameObject("TruckHoseAnchor");
+            anchor.transform.SetParent(truck.transform, false);
+            anchor.transform.localPosition = new Vector3(-1.46f, 0.95f, 0.4f);
+            return anchor.transform;
+        }
+
+        private static void BuildEvacuationZonePad(MaterialPalette p)
+        {
+            GameObject pad = new GameObject("EvacuationZonePad");
+            pad.transform.position = new Vector3(-1.2f, 0.015f, -13.2f);
+
+            CreateVisualTrim(pad.transform, "PadBase", Vector3.zero, new Vector3(3.8f, 0.02f, 3.8f), p.Asphalt);
+            CreateVisualTrim(pad.transform, "Border_N", new Vector3(0f, 0.012f, 1.82f), new Vector3(3.8f, 0.02f, 0.16f), p.EvacPadYellow);
+            CreateVisualTrim(pad.transform, "Border_S", new Vector3(0f, 0.012f, -1.82f), new Vector3(3.8f, 0.02f, 0.16f), p.EvacPadYellow);
+            CreateVisualTrim(pad.transform, "Border_W", new Vector3(-1.82f, 0.012f, 0f), new Vector3(0.16f, 0.02f, 3.8f), p.EvacPadYellow);
+            CreateVisualTrim(pad.transform, "Border_E", new Vector3(1.82f, 0.012f, 0f), new Vector3(0.16f, 0.02f, 3.8f), p.EvacPadYellow);
+            CreateVisualTrim(pad.transform, "Cross_H", new Vector3(0f, 0.014f, 0f), new Vector3(1.6f, 0.02f, 0.35f), p.EvacPadYellow);
+            CreateVisualTrim(pad.transform, "Cross_V", new Vector3(0f, 0.014f, 0f), new Vector3(0.35f, 0.02f, 1.6f), p.EvacPadYellow);
+        }
+
+        private static void BuildBreakableFloorSection(Transform envParent, string name, Vector3 pos, Vector3 size, MaterialPalette p)
+        {
+            GameObject sectionGo = new GameObject(name);
+            sectionGo.layer = GameLayers.Environment;
+            sectionGo.transform.SetParent(envParent, false);
+            sectionGo.transform.position = pos;
+
+            BoxCollider col = sectionGo.AddComponent<BoxCollider>();
+            col.size = size;
+
+            NavMeshObstacle obstacle = sectionGo.AddComponent<NavMeshObstacle>();
+            obstacle.shape = NavMeshObstacleShape.Box;
+            obstacle.size = new Vector3(size.x, 0.6f, size.z);
+            obstacle.carving = true;
+            obstacle.enabled = false;
+
+            GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            visual.name = "IntactPanel";
+            Object.DestroyImmediate(visual.GetComponent<Collider>());
+            visual.transform.SetParent(sectionGo.transform, false);
+            visual.transform.localPosition = Vector3.zero;
+            visual.transform.localScale = size;
+            MeshRenderer rend = visual.GetComponent<Renderer>() as MeshRenderer;
+            rend.sharedMaterial = p.BreakableWood;
+            visual.layer = GameLayers.Environment;
+
+            ParticleSystem breakPs = CreateParticleSystem(
+                sectionGo.transform,
+                "BreakSplinters",
+                Vector3.zero,
+                p.SoftParticle,
+                new Color(0.75f, 0.54f, 0.32f, 0.95f),
+                0.15f,
+                0.35f,
+                4.5f,
+                0.6f,
+                85f,
+                45f,
+                playOnAwake: false,
+                loop: false);
+
+            var emission = breakPs.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 24) });
+
+            Rigidbody[] debris = new Rigidbody[6];
+            for (int i = 0; i < debris.Length; i++)
+            {
+                GameObject plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                plank.name = $"Debris_{i + 1}";
+                plank.layer = GameLayers.InteractableProp;
+                plank.transform.SetParent(sectionGo.transform, false);
+                float ox = ((i % 3) - 1) * (size.x * 0.28f);
+                float oz = (i < 3 ? -0.25f : 0.25f) * size.z;
+                plank.transform.localPosition = new Vector3(ox, -0.04f, oz);
+                plank.transform.localScale = new Vector3(size.x * 0.3f, 0.12f, size.z * 0.42f);
+                plank.GetComponent<Renderer>().sharedMaterial = p.BreakableWood;
+
+                Rigidbody rb = plank.AddComponent<Rigidbody>();
+                rb.mass = 8f;
+                rb.isKinematic = true;
+                rb.useGravity = false;
+                plank.SetActive(false);
+                debris[i] = rb;
+            }
+
+            BreakableFloorSection section = sectionGo.AddComponent<BreakableFloorSection>();
+            SerializedObject so = new SerializedObject(section);
+            so.FindProperty("intactRenderer").objectReferenceValue = rend;
+            so.FindProperty("intactCollider").objectReferenceValue = col;
+            so.FindProperty("navObstacle").objectReferenceValue = obstacle;
+            so.FindProperty("breakParticles").objectReferenceValue = breakPs;
+            SerializedProperty debrisProp = so.FindProperty("debrisPieces");
+            debrisProp.arraySize = debris.Length;
+            for (int i = 0; i < debris.Length; i++)
+            {
+                debrisProp.GetArrayElementAtIndex(i).objectReferenceValue = debris[i];
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void BuildLadder(MaterialPalette p)
+        {
+            GameObject ladderGo = new GameObject("ClimbableLadder_West");
+            ladderGo.transform.position = new Vector3(-4.2f, 0f, -5.68f);
+
+            GameObject visualRoot = new GameObject("VisualRoot");
+            visualRoot.layer = GameLayers.Environment;
+            visualRoot.transform.SetParent(ladderGo.transform, false);
+
+            CreateStaticBox(visualRoot.transform, "Rail_L", new Vector3(-0.42f, 2.25f, 0f), new Vector3(0.09f, 4.5f, 0.09f), p.Metal);
+            CreateStaticBox(visualRoot.transform, "Rail_R", new Vector3(0.42f, 2.25f, 0f), new Vector3(0.09f, 4.5f, 0.09f), p.Metal);
+
+            for (int r = 0; r < 10; r++)
+            {
+                float y = 0.4f + r * 0.42f;
+                CreateVisualTrim(visualRoot.transform, $"Rung_{r + 1}", new Vector3(0f, y, 0f), new Vector3(0.84f, 0.06f, 0.06f), p.Brass);
+            }
+            SetLayerRecursive(visualRoot, GameLayers.Environment);
+
+            GameObject triggerGo = new GameObject("ClimbTrigger");
+            triggerGo.layer = GameLayers.Default;
+            triggerGo.transform.SetParent(ladderGo.transform, false);
+            triggerGo.transform.localPosition = new Vector3(0f, 2.65f, -0.35f);
+            BoxCollider trig = triggerGo.AddComponent<BoxCollider>();
+            trig.isTrigger = true;
+            trig.size = new Vector3(1.25f, 5.1f, 0.9f);
+            triggerGo.AddComponent<TriggerZoneRelay>();
+
+            ClimbableLadder ladder = ladderGo.AddComponent<ClimbableLadder>();
+            SerializedObject so = new SerializedObject(ladder);
+            so.FindProperty("visualRoot").objectReferenceValue = visualRoot.transform;
+            so.FindProperty("exitNormalLocal").vector3Value = Vector3.back;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void BuildTrampoline(MaterialPalette p)
+        {
+            GameObject trampGo = new GameObject("TrampolineBouncePad");
+            trampGo.transform.position = new Vector3(4.2f, 0f, -7.2f);
+
+            GameObject frame = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            frame.name = "TrampolineFrame";
+            frame.layer = GameLayers.Environment;
+            frame.transform.SetParent(trampGo.transform, false);
+            frame.transform.localPosition = new Vector3(0f, 0.18f, 0f);
+            frame.transform.localScale = new Vector3(2.45f, 0.18f, 2.45f);
+            frame.GetComponent<Renderer>().sharedMaterial = p.Metal;
+
+            GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pad.name = "PadVisual";
+            pad.layer = GameLayers.Environment;
+            pad.transform.SetParent(trampGo.transform, false);
+            pad.transform.localPosition = new Vector3(0f, 0.36f, 0f);
+            pad.transform.localScale = new Vector3(2.15f, 0.09f, 2.15f);
+            pad.GetComponent<Renderer>().sharedMaterial = p.TrampolineBlue;
+
+            GameObject triggerGo = new GameObject("BounceTrigger");
+            triggerGo.layer = GameLayers.Default;
+            triggerGo.transform.SetParent(trampGo.transform, false);
+            triggerGo.transform.localPosition = new Vector3(0f, 0.72f, 0f);
+            BoxCollider trig = triggerGo.AddComponent<BoxCollider>();
+            trig.isTrigger = true;
+            trig.size = new Vector3(2.1f, 0.7f, 2.1f);
+            triggerGo.AddComponent<TriggerZoneRelay>();
+
+            TrampolineBouncePad bouncePad = trampGo.AddComponent<TrampolineBouncePad>();
+            SerializedObject so = new SerializedObject(bouncePad);
+            so.FindProperty("padVisual").objectReferenceValue = pad.transform;
+            so.FindProperty("bounceTrigger").objectReferenceValue = trig;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void CreateVisualTrim(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+        }
+
+        private static void SetLayerRecursiveKeepProps(GameObject root, int defaultEnvLayer)
+        {
+            if (root.layer != GameLayers.InteractableProp)
+            {
+                root.layer = defaultEnvLayer;
+            }
+            for (int i = 0; i < root.transform.childCount; i++)
+            {
+                SetLayerRecursiveKeepProps(root.transform.GetChild(i).gameObject, defaultEnvLayer);
+            }
         }
 
         private static GameObject CreateStaticBox(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
@@ -425,42 +776,6 @@ namespace FlameAndBlame.Editor
             surface.BuildNavMesh();
         }
 
-        private static Transform BuildWallHydrant(MaterialPalette p)
-        {
-            GameObject hydrant = new GameObject("WallHydrant");
-            hydrant.transform.position = new Vector3(-2.3f, 0.85f, -6.75f);
-            hydrant.layer = GameLayers.Environment;
-
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            body.name = "HydrantBody";
-            body.transform.SetParent(hydrant.transform, false);
-            body.transform.localScale = new Vector3(0.45f, 0.55f, 0.45f);
-            body.GetComponent<Renderer>().sharedMaterial = p.HydrantRed;
-            body.layer = GameLayers.Environment;
-
-            GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            cap.name = "HydrantCap";
-            cap.transform.SetParent(hydrant.transform, false);
-            cap.transform.localPosition = new Vector3(0f, 0.52f, 0f);
-            cap.transform.localScale = new Vector3(0.42f, 0.28f, 0.42f);
-            cap.GetComponent<Renderer>().sharedMaterial = p.HydrantRed;
-            cap.layer = GameLayers.Environment;
-
-            GameObject valve = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            valve.name = "ValveOutlet";
-            valve.transform.SetParent(hydrant.transform, false);
-            valve.transform.localPosition = new Vector3(0f, 0.1f, 0.25f);
-            valve.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            valve.transform.localScale = new Vector3(0.18f, 0.15f, 0.18f);
-            valve.GetComponent<Renderer>().sharedMaterial = p.Brass;
-            valve.layer = GameLayers.Environment;
-
-            GameObject anchor = new GameObject("WallHoseAnchor");
-            anchor.transform.SetParent(hydrant.transform, false);
-            anchor.transform.localPosition = new Vector3(0f, 0.1f, 0.42f);
-            return anchor.transform;
-        }
-
         private static FirstPersonMotor BuildPlayer(
             MaterialPalette p,
             out CameraJuiceController cameraJuice,
@@ -469,7 +784,7 @@ namespace FlameAndBlame.Editor
         {
             GameObject playerGo = new GameObject("Player");
             playerGo.layer = GameLayers.Player;
-            playerGo.transform.position = new Vector3(0f, 1.0f, -5.2f);
+            playerGo.transform.position = new Vector3(0f, 1.0f, -10.0f);
             playerGo.transform.rotation = Quaternion.identity;
 
             CharacterController cc = playerGo.AddComponent<CharacterController>();
@@ -494,7 +809,7 @@ namespace FlameAndBlame.Editor
 
             Camera cam = camGo.AddComponent<Camera>();
             cam.nearClipPlane = 0.08f;
-            cam.farClipPlane = 100f;
+            cam.farClipPlane = 120f;
             cam.fieldOfView = 72f;
             camGo.AddComponent<UniversalAdditionalCameraData>();
             camGo.AddComponent<AudioListener>();
@@ -651,34 +966,35 @@ namespace FlameAndBlame.Editor
         {
             GameObject propsRoot = new GameObject("Props");
 
-            // 3 Office Desks
-            CreateDeskProp(propsRoot.transform, "Desk_Center", new Vector3(-0.8f, 0f, -0.2f), 15f, p);
-            CreateDeskProp(propsRoot.transform, "Desk_Right", new Vector3(3.6f, 0f, -0.8f), -25f, p);
-            CreateDeskProp(propsRoot.transform, "Desk_Back", new Vector3(1.5f, 0f, 3.8f), 10f, p);
+            // Floor 1 Desks & Monitors
+            CreateDeskProp(propsRoot.transform, "Desk_Center", new Vector3(0.0f, 0f, 0.8f), 10f, p);
+            CreateDeskProp(propsRoot.transform, "Desk_East", new Vector3(2.8f, 0f, 3.6f), -18f, p);
+            CreateMonitorProp(propsRoot.transform, "Monitor_Center", new Vector3(0.0f, 0.85f, 0.8f), p);
 
-            // 2 Monitors sitting on desks
-            CreateMonitorProp(propsRoot.transform, "Monitor_Center", new Vector3(-0.8f, 0.85f, -0.2f), p);
-            CreateMonitorProp(propsRoot.transform, "Monitor_Right", new Vector3(3.6f, 0.85f, -0.8f), p);
+            // Floor 2 Desks & Monitors
+            CreateDeskProp(propsRoot.transform, "Desk_F2_West", new Vector3(-4.5f, 4.0f, -1.5f), 12f, p);
+            CreateDeskProp(propsRoot.transform, "Desk_F2_North", new Vector3(-2.5f, 4.0f, 6.2f), -10f, p);
+            CreateMonitorProp(propsRoot.transform, "Monitor_F2_West", new Vector3(-4.5f, 4.85f, -1.5f), p);
 
-            // 4 Chairs
-            CreateChairProp(propsRoot.transform, "Chair_1", new Vector3(-0.9f, 0f, -1.4f), 20f, p);
-            CreateChairProp(propsRoot.transform, "Chair_2", new Vector3(3.1f, 0f, -1.8f), -35f, p);
-            CreateChairProp(propsRoot.transform, "Chair_3", new Vector3(-3.2f, 0f, 1.5f), 50f, p);
-            CreateChairProp(propsRoot.transform, "Chair_4", new Vector3(1.6f, 0f, 2.6f), 160f, p);
+            // Chairs (Floor 1 & Floor 2)
+            CreateChairProp(propsRoot.transform, "Chair_1", new Vector3(-0.2f, 0f, -0.4f), 20f, p);
+            CreateChairProp(propsRoot.transform, "Chair_2", new Vector3(3.1f, 0f, 2.6f), -35f, p);
+            CreateChairProp(propsRoot.transform, "Chair_F2_1", new Vector3(-4.2f, 4.0f, -2.8f), 30f, p);
+            CreateChairProp(propsRoot.transform, "Chair_F2_2", new Vector3(4.0f, 4.0f, -1.8f), -25f, p);
 
-            // 2 Filing Cabinets
-            CreateBoxProp(propsRoot.transform, "Cabinet_1", new Vector3(6.8f, 0.75f, 1.5f), new Vector3(0.8f, 1.5f, 0.8f), 26f, 520, p.Metal);
-            CreateBoxProp(propsRoot.transform, "Cabinet_2", new Vector3(-7.4f, 0.75f, -1.8f), new Vector3(0.8f, 1.5f, 0.8f), 26f, 520, p.Metal);
+            // Filing Cabinets
+            CreateBoxProp(propsRoot.transform, "Cabinet_1", new Vector3(-7.6f, 0.75f, -1.8f), new Vector3(0.8f, 1.5f, 0.8f), 26f, 520, p.Metal);
+            CreateBoxProp(propsRoot.transform, "Cabinet_F2", new Vector3(-7.6f, 4.75f, 6.8f), new Vector3(0.8f, 1.5f, 0.8f), 26f, 520, p.Metal);
 
-            // 3 Boxes/Crates
-            CreateBoxProp(propsRoot.transform, "Crate_1", new Vector3(-2.6f, 0.35f, 0.5f), new Vector3(0.7f, 0.7f, 0.7f), 6f, 160, p.Wood);
-            CreateBoxProp(propsRoot.transform, "Crate_2", new Vector3(5.6f, 0.35f, -2.5f), new Vector3(0.65f, 0.65f, 0.65f), 5.5f, 150, p.Wood);
-            CreateBoxProp(propsRoot.transform, "Crate_3", new Vector3(5.6f, 1.0f, -2.5f), new Vector3(0.55f, 0.55f, 0.55f), 4.5f, 150, p.Wood);
+            // Crates & Stair Barricade Crates (placed beside stairs path so FireNode_4 stays reachable)
+            CreateBoxProp(propsRoot.transform, "Crate_Stair_1", new Vector3(6.35f, 0.35f, 0.5f), new Vector3(0.65f, 0.65f, 0.65f), 6f, 160, p.Wood);
+            CreateBoxProp(propsRoot.transform, "Crate_Stair_2", new Vector3(7.95f, 1.35f, 1.8f), new Vector3(0.65f, 0.65f, 0.65f), 5.5f, 150, p.Wood);
+            CreateBoxProp(propsRoot.transform, "Crate_F2_East", new Vector3(4.2f, 4.35f, 1.8f), new Vector3(0.7f, 0.7f, 0.7f), 5.5f, 150, p.Wood);
 
-            // 3 Gas Canisters
-            CreateGasCanister(propsRoot.transform, "GasCanister_1", new Vector3(1.1f, 0.55f, -1.1f), p);
-            CreateGasCanister(propsRoot.transform, "GasCanister_2", new Vector3(-4.0f, 0.55f, 2.2f), p);
-            CreateGasCanister(propsRoot.transform, "GasCanister_3", new Vector3(6.0f, 0.55f, 3.6f), p);
+            // 3 Gas Canisters (1 on Floor 1, 2 on Floor 2 near breakable sections!)
+            CreateGasCanister(propsRoot.transform, "GasCanister_1", new Vector3(1.8f, 0.55f, -1.2f), p);
+            CreateGasCanister(propsRoot.transform, "GasCanister_2", new Vector3(-5.0f, 4.55f, 1.5f), p);
+            CreateGasCanister(propsRoot.transform, "GasCanister_3", new Vector3(0.0f, 4.55f, 1.5f), p);
         }
 
         private static void CreateDeskProp(Transform parent, string name, Vector3 floorPos, float yRot, MaterialPalette p)
@@ -825,13 +1141,15 @@ namespace FlameAndBlame.Editor
             GameObject firesRoot = new GameObject("Fires");
             Vector3[] firePositions =
             {
-                new Vector3(-0.8f, 0.85f, -0.2f),  // Center desk
-                new Vector3(2.4f, 0.25f, 0.4f),    // Center-right floor
-                new Vector3(-2.6f, 0.72f, 0.5f),   // Crate center-left
-                new Vector3(-5.6f, 1.15f, 3.2f),   // Kitchen counter
-                new Vector3(-6.8f, 0.25f, -1.2f),  // West bay
-                new Vector3(1.5f, 0.85f, 3.8f),    // Back desk
-                new Vector3(6.2f, 0.25f, 2.2f)     // East bay
+                // Floor 1 & Stairs (4 fires)
+                new Vector3(0.0f, 0.85f, 0.8f),    // Floor 1 center desk
+                new Vector3(-4.8f, 1.15f, 3.2f),   // Floor 1 kitchen counter
+                new Vector3(3.5f, 0.25f, 1.5f),    // Floor 1 east bay
+                new Vector3(7.2f, 0.65f, 0.6f),    // Interior stairs entrance
+                // Floor 2 (3 fires)
+                new Vector3(-4.5f, 4.85f, -1.5f),  // Floor 2 west desk
+                new Vector3(0.0f, 4.25f, 6.2f),    // Floor 2 north center
+                new Vector3(3.8f, 4.25f, 5.5f)     // Floor 2 east breakable floor
             };
 
             for (int i = 0; i < firePositions.Length; i++)
@@ -939,7 +1257,7 @@ namespace FlameAndBlame.Editor
         {
             GameObject bob = new GameObject("Teammate_Bob");
             bob.layer = GameLayers.Teammate;
-            bob.transform.position = new Vector3(1.8f, 0.05f, -0.8f);
+            bob.transform.position = new Vector3(1.6f, 0.05f, -2.5f);
             bob.transform.rotation = Quaternion.Euler(0f, -20f, 0f);
 
             CapsuleCollider col = bob.AddComponent<CapsuleCollider>();

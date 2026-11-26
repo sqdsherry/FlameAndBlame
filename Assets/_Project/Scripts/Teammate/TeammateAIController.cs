@@ -19,6 +19,7 @@ namespace FlameAndBlame.Teammate
         private IFireTarget _currentTarget;
         private float _retargetTimer;
         private float _waddlePhase;
+        private readonly NavMeshPath _pathCache = new NavMeshPath();
 
         [Inject]
         public void Construct(IFireRegistry fireRegistry, TeammateConfig config)
@@ -80,8 +81,10 @@ namespace FlameAndBlame.Teammate
                 return;
             }
 
-            IFireTarget best = null;
-            float bestScore = float.MaxValue;
+            IFireTarget bestReachable = null;
+            float bestReachableScore = float.MaxValue;
+            IFireTarget bestFallback = null;
+            float bestFallbackScore = float.MaxValue;
             var fires = _fireRegistry.Fires;
 
             for (int i = 0; i < fires.Count; i++)
@@ -93,14 +96,31 @@ namespace FlameAndBlame.Teammate
                 }
 
                 float dist = Vector3.Distance(transform.position, candidate.Position);
-                if (dist < bestScore)
+                Vector3 queryPos = candidate.Position;
+                if (NavMesh.SamplePosition(candidate.Position, out NavMeshHit navHit, 2.5f, NavMesh.AllAreas))
                 {
-                    bestScore = dist;
-                    best = candidate;
+                    queryPos = navHit.position;
+                }
+
+                bool reachable = NavMesh.CalculatePath(transform.position, queryPos, NavMesh.AllAreas, _pathCache)
+                                 && _pathCache.status == NavMeshPathStatus.PathComplete;
+
+                if (reachable)
+                {
+                    if (dist < bestReachableScore)
+                    {
+                        bestReachableScore = dist;
+                        bestReachable = candidate;
+                    }
+                }
+                else if (dist < bestFallbackScore)
+                {
+                    bestFallbackScore = dist;
+                    bestFallback = candidate;
                 }
             }
 
-            _currentTarget = best;
+            _currentTarget = bestReachable ?? bestFallback;
         }
 
         private void UpdateComedyAnimation()

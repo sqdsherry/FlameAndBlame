@@ -1,4 +1,5 @@
 using FlameAndBlame.Core;
+using FlameAndBlame.Props;
 using UnityEngine;
 using Zenject;
 
@@ -22,8 +23,13 @@ namespace FlameAndBlame.Player
         private Vector3 _lastFrameVelocity;
         private bool _jumpQueued;
         private float _lastSlamTime = -10f;
+        private bool _wasGrounded = true;
+        private float _minAirborneYSpeed;
+        private ClimbableLadder _activeLadder;
+        private float _ladderReenterBlockUntil;
 
         public bool IsGrounded => _controller != null && _controller.isGrounded;
+        public bool IsClimbing => _activeLadder != null;
         public Vector3 ExternalVelocity => _externalVelocity;
         public float VerticalVelocity => _verticalVelocity;
         public Transform CameraPivot => cameraPivot;
@@ -115,6 +121,50 @@ namespace FlameAndBlame.Player
                 moveInput = Vector2.zero;
             }
 
+            if (IsClimbing)
+            {
+                if (_inputReader.IsAttackHeld)
+                {
+                    Vector3 exitPush = _activeLadder != null ? _activeLadder.ExitNormal * 2.5f : -transform.forward * 2.5f;
+                    _activeLadder = null;
+                    _ladderReenterBlockUntil = Time.time + 0.35f;
+                    _externalVelocity += exitPush;
+                }
+                else if (_jumpQueued)
+                {
+                    _jumpQueued = false;
+                    Vector3 exitPush = _activeLadder != null ? _activeLadder.ExitNormal * 4.5f : -transform.forward * 4.5f;
+                    _activeLadder = null;
+                    _ladderReenterBlockUntil = Time.time + 0.35f;
+                    _verticalVelocity = Mathf.Sqrt(Mathf.Max(0.1f, _config.jumpHeight * -2f * _config.gravity));
+                    _externalVelocity = exitPush;
+                }
+                else
+                {
+                    _verticalVelocity = 0f;
+                    _externalVelocity = Vector3.MoveTowards(_externalVelocity, Vector3.zero, 25f * dt);
+                    Vector3 climbVel = Vector3.up * (moveInput.y * _config.climbSpeed)
+                                     + transform.right * (moveInput.x * (_config.climbSpeed * 0.45f))
+                                     + _externalVelocity;
+                    if (!IsFiniteVector(climbVel))
+                    {
+                        climbVel = Vector3.zero;
+                    }
+
+                    _lastFrameVelocity = climbVel;
+                    _controller.Move(climbVel * dt);
+                    _minAirborneYSpeed = 0f;
+                    _wasGrounded = _controller.isGrounded;
+
+                    if (moveInput.y < -0.15f && _controller.isGrounded)
+                    {
+                        _activeLadder = null;
+                        _ladderReenterBlockUntil = Time.time + 0.25f;
+                    }
+                    return;
+                }
+            }
+
             Vector3 moveDir = transform.right * moveInput.x + transform.forward * moveInput.y;
             if (moveDir.sqrMagnitude > 1f)
             {
@@ -141,7 +191,8 @@ namespace FlameAndBlame.Player
                 _externalVelocity = Vector3.zero;
             }
 
-            float drag = _controller.isGrounded ? _config.groundDrag : _config.airDrag;
+            bool useGroundDrag = _controller.isGrounded && _externalVelocity.y <= 1.0f;
+            float drag = useGroundDrag ? _config.groundDrag : _config.airDrag;
             float decay = Mathf.Exp(-Mathf.Max(0f, drag) * dt);
             _externalVelocity *= decay;
             if (_externalVelocity.sqrMagnitude < 0.0001f)
@@ -158,6 +209,25 @@ namespace FlameAndBlame.Player
             _lastFrameVelocity = totalVelocity;
             _controller.Move(totalVelocity * dt);
 
+            bool groundedAfterMove = _controller.isGrounded;
+            if (!groundedAfterMove)
+            {
+                _minAirborneYSpeed = Mathf.Min(_minAirborneYSpeed, totalVelocity.y);
+            }
+            else
+            {
+                if (!_wasGrounded)
+                {
+                    float fallSpeed = -_minAirborneYSpeed;
+                    if (fallSpeed > _config.hardLandingSpeedThreshold)
+                    {
+                        _signalBus?.Fire(new PlayerLandedSignal(fallSpeed, transform.position));
+                    }
+                }
+                _minAirborneYSpeed = 0f;
+            }
+            _wasGrounded = groundedAfterMove;
+
             if ((_controller.collisionFlags & CollisionFlags.Above) != 0 && _verticalVelocity > 0f)
             {
                 _verticalVelocity = 0f;
@@ -171,13 +241,64 @@ namespace FlameAndBlame.Player
                 return;
             }
 
+            if (IsClimbing)
+            {
+                _activeLadder = null;
+                _ladderReenterBlockUntil = Time.time + 0.35f;
+            }
+
             if (impulse.y > 1.5f && _verticalVelocity < 0f)
             {
                 _verticalVelocity = 0f;
             }
+            else if (!IsGrounded && impulse.y > 0.05f && _verticalVelocity < 0f)
+            {
+                _verticalVelocity = Mathf.MoveTowards(_verticalVelocity, 0f, impulse.y * 2.5f);
+            }
 
             _externalVelocity += impulse;
             _externalVelocity = Vector3.ClampMagnitude(_externalVelocity, 24f);
+        }
+
+        public void LaunchExternal(Vector3 launchVelocity)
+        {
+            if (!IsFiniteVector(launchVelocity))
+            {
+                return;
+            }
+
+            if (IsClimbing)
+            {
+                _activeLadder = null;
+                _ladderReenterBlockUntil = Time.time + 0.25f;
+            }
+
+            _verticalVelocity = 0f;
+            _jumpQueued = false;
+            _minAirborneYSpeed = 0f;
+            _externalVelocity = launchVelocity;
+        }
+
+        public void EnterLadder(ClimbableLadder ladder)
+        {
+            if (ladder == null || Time.time < _ladderReenterBlockUntil)
+            {
+                return;
+            }
+
+            _activeLadder = ladder;
+            _verticalVelocity = 0f;
+            _externalVelocity = Vector3.zero;
+            _jumpQueued = false;
+            _minAirborneYSpeed = 0f;
+        }
+
+        public void ExitLadder(ClimbableLadder ladder)
+        {
+            if (_activeLadder == ladder || ladder == null)
+            {
+                _activeLadder = null;
+            }
         }
 
         public void ClampUpwardExternalVelocity(float maxUpwardSpeed)
@@ -196,6 +317,15 @@ namespace FlameAndBlame.Player
             }
 
             float impactSpeed = -Vector3.Dot(_lastFrameVelocity, hit.normal);
+            if (impactSpeed > 5.5f)
+            {
+                BreakableFloorSection floorSection = hit.collider.GetComponentInParent<BreakableFloorSection>();
+                if (floorSection != null)
+                {
+                    floorSection.ApplyImpactDamage(impactSpeed);
+                }
+            }
+
             if (impactSpeed > _config.slamSpeedThreshold && Time.time - _lastSlamTime > 0.25f)
             {
                 _lastSlamTime = Time.time;

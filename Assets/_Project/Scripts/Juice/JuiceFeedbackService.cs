@@ -63,6 +63,9 @@ namespace FlameAndBlame.Juice
             _signalBus.Subscribe<GasExplosionSignal>(HandleGasExplosion);
             _signalBus.Subscribe<FireExtinguishedOneSignal>(HandleFireExtinguishedOne);
             _signalBus.Subscribe<AllFiresExtinguishedSignal>(HandleAllFiresExtinguished);
+            _signalBus.Subscribe<PlayerLandedSignal>(HandlePlayerLanded);
+            _signalBus.Subscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
+            _signalBus.Subscribe<FloorBreachedSignal>(HandleFloorBreached);
         }
 
         public void Dispose()
@@ -74,6 +77,9 @@ namespace FlameAndBlame.Juice
             _signalBus.TryUnsubscribe<GasExplosionSignal>(HandleGasExplosion);
             _signalBus.TryUnsubscribe<FireExtinguishedOneSignal>(HandleFireExtinguishedOne);
             _signalBus.TryUnsubscribe<AllFiresExtinguishedSignal>(HandleAllFiresExtinguished);
+            _signalBus.TryUnsubscribe<PlayerLandedSignal>(HandlePlayerLanded);
+            _signalBus.TryUnsubscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
+            _signalBus.TryUnsubscribe<FloorBreachedSignal>(HandleFloorBreached);
 
             if (_audioRoot != null)
             {
@@ -158,6 +164,38 @@ namespace FlameAndBlame.Juice
         private void HandleAllFiresExtinguished()
         {
             PlayUiClip(_soundBank.VictoryChimeClip, 0.85f);
+        }
+
+        private void HandlePlayerLanded(PlayerLandedSignal signal)
+        {
+            float dip = Mathf.Clamp((signal.FallSpeed - 8f) * 0.032f, 0.14f, 0.36f);
+            if (_cameraJuice != null)
+            {
+                _cameraJuice.AddLandingDip(dip);
+                _cameraJuice.AddTrauma(Mathf.Clamp(dip * 1.1f, 0.15f, 0.42f));
+            }
+
+            PlayWorldClip(_soundBank.HardLandClip, signal.WorldPos, 0.88f, UnityEngine.Random.Range(0.92f, 1.06f));
+        }
+
+        private void HandleTrampolineBounce(TrampolineBounceSignal signal)
+        {
+            PlayWorldClip(_soundBank.TrampolineBoingClip, signal.WorldPos, 0.88f, UnityEngine.Random.Range(0.95f, 1.12f));
+            if (signal.IsPlayer && _cameraJuice != null)
+            {
+                _cameraJuice.SetRecoilBoost(0.55f);
+                _cameraJuice.AddTrauma(0.14f);
+            }
+        }
+
+        private void HandleFloorBreached(FloorBreachedSignal signal)
+        {
+            if (_cameraJuice != null)
+            {
+                _cameraJuice.AddTrauma(0.35f);
+            }
+
+            PlayWorldClip(_soundBank.WoodBreakClip, signal.WorldPos, 0.95f, UnityEngine.Random.Range(0.92f, 1.08f));
         }
 
         private void PlayWorldClip(AudioClip clip, Vector3 position, float volume, float pitch)
