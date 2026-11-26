@@ -19,7 +19,7 @@ namespace FlameAndBlame.Teammate
         private IFireTarget _currentTarget;
         private float _retargetTimer;
         private float _waddlePhase;
-        private readonly NavMeshPath _pathCache = new NavMeshPath();
+        private NavMeshPath _pathCache;
 
         [Inject]
         public void Construct(IFireRegistry fireRegistry, TeammateConfig config)
@@ -32,6 +32,7 @@ namespace FlameAndBlame.Teammate
         {
             _agent = GetComponent<NavMeshAgent>();
             _physics = GetComponent<TeammatePhysicsHybrid>();
+            _pathCache = new NavMeshPath();
         }
 
         private void Update()
@@ -102,6 +103,7 @@ namespace FlameAndBlame.Teammate
                     queryPos = navHit.position;
                 }
 
+                _pathCache ??= new NavMeshPath();
                 bool reachable = NavMesh.CalculatePath(transform.position, queryPos, NavMesh.AllAreas, _pathCache)
                                  && _pathCache.status == NavMeshPathStatus.PathComplete;
 
