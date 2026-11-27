@@ -5,6 +5,7 @@ using FlameAndBlame.Fire;
 using FlameAndBlame.Hydrant;
 using FlameAndBlame.Player;
 using FlameAndBlame.Props;
+using FlameAndBlame.Rescue;
 using FlameAndBlame.Teammate;
 using FlameAndBlame.UI;
 using NUnit.Framework;
@@ -65,11 +66,14 @@ namespace FlameAndBlame.Tests
             Assert.IsNotNull(ctx, "SceneContext must exist");
 
             IFireRegistry fireRegistry = ctx.Container.Resolve<IFireRegistry>();
+            IRescueRegistry rescueRegistry = ctx.Container.Resolve<IRescueRegistry>();
             IDamageService damageService = ctx.Container.Resolve<IDamageService>();
             IGameLoopService gameLoop = ctx.Container.Resolve<IGameLoopService>();
 
             Assert.AreEqual(7, fireRegistry.TotalFireCount);
             Assert.AreEqual(7, fireRegistry.ActiveFireCount);
+            Assert.AreEqual(6, rescueRegistry.TotalCount);
+            Assert.AreEqual(0, rescueRegistry.RescuedCount);
             Assert.AreEqual(0, damageService.TotalDamageDollars);
             Assert.IsFalse(gameLoop.HasWon);
 
@@ -188,37 +192,64 @@ namespace FlameAndBlame.Tests
             SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
             IDamageService damageService = ctx.Container.Resolve<IDamageService>();
             IGameLoopService gameLoop = ctx.Container.Resolve<IGameLoopService>();
+            IRescueRegistry rescueRegistry = ctx.Container.Resolve<IRescueRegistry>();
+            SignalBus signalBus = ctx.Container.Resolve<SignalBus>();
             GameHudPresenter hud = Object.FindFirstObjectByType<GameHudPresenter>();
 
-            GasCanisterProp canister = Object.FindFirstObjectByType<GasCanisterProp>();
-            canister.IgniteFuse();
+            bool allObjectivesCompleted = false;
+            void OnAllCompleted(AllObjectivesCompletedSignal _) => allObjectivesCompleted = true;
+            signalBus.Subscribe<AllObjectivesCompletedSignal>(OnAllCompleted);
 
-            yield return new WaitForSeconds(1.5f);
-            Assert.GreaterOrEqual(damageService.TotalDamageDollars, 650, "Gas explosion must record collateral damage");
-
-            FireNode[] fires = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None);
-            foreach (FireNode f in fires)
+            try
             {
-                WaterHitInfo hit = new WaterHitInfo(f.Position, Vector3.up, Vector3.forward, 5f, 10f, 1f, null);
-                f.OnWaterHit(in hit);
+                GasCanisterProp canister = Object.FindFirstObjectByType<GasCanisterProp>();
+                canister.IgniteFuse();
+
+                yield return new WaitForSeconds(1.5f);
+                Assert.GreaterOrEqual(damageService.TotalDamageDollars, 650, "Gas explosion must record collateral damage");
+
+                FireNode[] fires = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None);
+                foreach (FireNode f in fires)
+                {
+                    WaterHitInfo hit = new WaterHitInfo(f.Position, Vector3.up, Vector3.forward, 5f, 10f, 1f, null);
+                    f.OnWaterHit(in hit);
+                }
+                yield return null;
+
+                Assert.IsFalse(gameLoop.HasWon, "Extinguishing fires alone must not win while rescue targets remain");
+
+                EvacuationZonePad pad = Object.FindFirstObjectByType<EvacuationZonePad>();
+                Vector3 padPos = pad != null ? pad.transform.position : new Vector3(-1.2f, 0.05f, -13.2f);
+                var targets = rescueRegistry.Targets;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    targets[i].MarkRescued(padPos + new Vector3((i % 3) * 0.7f - 0.7f, 0.04f, (i / 3) * 0.7f - 0.35f));
+                }
+                yield return null;
+
+                Assert.IsTrue(allObjectivesCompleted, "AllObjectivesCompletedSignal must fire once fires and rescues are complete");
+                Assert.IsTrue(gameLoop.HasWon, "Extinguishing all fires and saving all targets must trigger victory");
+                Assert.IsNotNull(hud);
+
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
+                InputSystem.Update();
+                yield return null;
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+                InputSystem.Update();
+                yield return null;
+                yield return null;
+
+                SceneContext newCtx = Object.FindFirstObjectByType<SceneContext>();
+                Assert.IsNotNull(newCtx);
+                Assert.AreEqual(7, newCtx.Container.Resolve<IFireRegistry>().ActiveFireCount);
+                Assert.AreEqual(6, newCtx.Container.Resolve<IRescueRegistry>().TotalCount);
+                Assert.AreEqual(0, newCtx.Container.Resolve<IRescueRegistry>().RescuedCount);
+                Assert.AreEqual(0, newCtx.Container.Resolve<IDamageService>().TotalDamageDollars);
             }
-            yield return null;
-
-            Assert.IsTrue(gameLoop.HasWon, "Extinguishing all fires must trigger victory");
-            Assert.IsNotNull(hud);
-
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
-            InputSystem.Update();
-            yield return null;
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
-            InputSystem.Update();
-            yield return null;
-            yield return null;
-
-            SceneContext newCtx = Object.FindFirstObjectByType<SceneContext>();
-            Assert.IsNotNull(newCtx);
-            Assert.AreEqual(7, newCtx.Container.Resolve<IFireRegistry>().ActiveFireCount);
-            Assert.AreEqual(0, newCtx.Container.Resolve<IDamageService>().TotalDamageDollars);
+            finally
+            {
+                signalBus.TryUnsubscribe<AllObjectivesCompletedSignal>(OnAllCompleted);
+            }
         }
 
         [UnityTest]
@@ -265,7 +296,8 @@ namespace FlameAndBlame.Tests
             }
 
             Assert.AreEqual(TeammatePhysicsHybrid.TeammateState.Tumbling, bob.CurrentState, "Trampoline must knock Bob into Tumbling");
-            Assert.Greater(bob.GetComponent<Rigidbody>().linearVelocity.y, 4.0f, "Bob must launch upward from trampoline");
+            float bobUpVel = bob.RagdollRig != null ? bob.RagdollRig.TorsoVelocity.y : bob.GetComponent<Rigidbody>().linearVelocity.y;
+            Assert.Greater(bobUpVel, 4.0f, "Bob must launch upward from trampoline");
         }
 
         [UnityTest]
@@ -276,24 +308,24 @@ namespace FlameAndBlame.Tests
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
 
             BreakableFloorSection section = Object.FindObjectsByType<BreakableFloorSection>(FindObjectsSortMode.None)
-                .FirstOrDefault(s => s.name == "BreakableFloor_Center");
-            Assert.IsNotNull(section, "BreakableFloor_Center must exist in MainGameScene");
+                .FirstOrDefault(s => s.name == "BreakableFloor_Bridge");
+            Assert.IsNotNull(section, "BreakableFloor_Bridge must exist in MainGameScene");
             Assert.IsFalse(section.IsBroken);
             Assert.IsFalse(section.NavObstacle.enabled, "NavMeshObstacle must start disabled while floor is intact");
 
-            // Stand on solid 2nd-floor slab south of BreakableFloor_Center and look down at it
+            // Stand on solid 2nd-floor slab south of BreakableFloor_Bridge and look down at it
             CharacterController cc = motor.GetComponent<CharacterController>();
             cc.enabled = false;
-            motor.transform.position = new Vector3(0f, 4.95f, -1.2f);
+            motor.transform.position = new Vector3(0f, 4.95f, -0.8f);
             motor.transform.rotation = Quaternion.identity;
             cc.enabled = true;
 
-            // Pitch camera down ~35 deg toward BreakableFloor_Center (0, 3.9, 1.5)
+            // Pitch camera down ~28 deg toward BreakableFloor_Bridge (0, 3.9, 2.4)
             float pitchTimeout = Time.time + 1.0f;
             while (Time.time < pitchTimeout)
             {
                 float curPitch = motor.CameraPivot.localEulerAngles.x;
-                if (curPitch >= 32f && curPitch < 90f)
+                if (curPitch >= 25f && curPitch < 90f)
                 {
                     break;
                 }
@@ -400,6 +432,138 @@ namespace FlameAndBlame.Tests
             {
                 signalBus.TryUnsubscribe<PlayerLandedSignal>(OnLanded);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator RescueTarget_GrabThrow_And_Evacuate_UpdatesCounterAndWins()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IRescueRegistry rescueRegistry = ctx.Container.Resolve<IRescueRegistry>();
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+            PlayerInteractionController interaction = Object.FindFirstObjectByType<PlayerInteractionController>();
+            EvacuationZonePad pad = Object.FindFirstObjectByType<EvacuationZonePad>();
+
+            RescueTarget cat = Object.FindObjectsByType<RescueTarget>(FindObjectsSortMode.None)
+                .FirstOrDefault(r => r.Kind == RescueTargetKind.Cat);
+            Assert.IsNotNull(cat, "At least one Cat RescueTarget must exist");
+            Assert.IsNotNull(pad, "EvacuationZonePad must exist");
+
+            // Stand on solid 2nd-floor slab on the house side and look at cat's center
+            CharacterController cc = motor.GetComponent<CharacterController>();
+            cc.enabled = false;
+            motor.transform.position = cat.transform.position + Vector3.forward * 1.2f + Vector3.up * 0.95f;
+            motor.transform.rotation = Quaternion.identity;
+            cc.enabled = true;
+            if (motor.CameraPivot != null)
+            {
+                Vector3 dir = (cat.CenterPosition - motor.CameraPivot.position).normalized;
+                motor.transform.rotation = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z), Vector3.up);
+                motor.CameraPivot.localRotation = Quaternion.Euler(Mathf.Asin(-dir.y) * Mathf.Rad2Deg, 0f, 0f);
+            }
+            yield return new WaitForFixedUpdate();
+
+            // Press E to carry
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.E));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            InputSystem.Update();
+
+            Assert.IsTrue(interaction.HasCarriedTarget, "Pressing [E] looking at RescueTarget should pick it up");
+            Assert.IsTrue(cat.IsCarried, "RescueTarget must enter Carried state");
+
+            // Move beside EvacuationZonePad, aim toward pad center, and press E to throw into pad
+            cc.enabled = false;
+            motor.transform.position = pad.transform.position + Vector3.forward * 2.8f + Vector3.up * 1.0f;
+            Vector3 toPad = (pad.transform.position - motor.transform.position);
+            toPad.y = 0f;
+            motor.transform.rotation = Quaternion.LookRotation(toPad.normalized, Vector3.up);
+            if (motor.CameraPivot != null)
+            {
+                motor.CameraPivot.localRotation = Quaternion.Euler(15f, 0f, 0f);
+            }
+            cc.enabled = true;
+            yield return new WaitForFixedUpdate();
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.E));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            InputSystem.Update();
+
+            Assert.IsFalse(interaction.HasCarriedTarget, "Pressing [E] while carrying should throw RescueTarget");
+            Assert.IsFalse(cat.IsCarried);
+
+            float timeout = Time.time + 2.5f;
+            while (!cat.IsRescued && Time.time < timeout)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.IsTrue(cat.IsRescued, "Throwing RescueTarget onto EvacuationZonePad must mark it Rescued");
+            Assert.AreEqual(1, rescueRegistry.RescuedCount);
+        }
+
+        [UnityTest]
+        public IEnumerator RescueTarget_RagdollTumble_And_TrampolineBounce_Stable()
+        {
+            TrampolineBouncePad trampoline = Object.FindFirstObjectByType<TrampolineBouncePad>();
+            Assert.IsNotNull(trampoline);
+
+            RescueTarget child = Object.FindObjectsByType<RescueTarget>(FindObjectsSortMode.None)
+                .FirstOrDefault(r => r.Kind == RescueTargetKind.Child);
+            Assert.IsNotNull(child);
+
+            WaterHitInfo hit = new WaterHitInfo(child.CenterPosition, Vector3.back, Vector3.forward, 1f, 10f, 0.02f, null);
+            child.OnWaterHit(in hit);
+            Assert.AreEqual(RescueTarget.RescueState.RagdollTumbling, child.State);
+            Assert.IsTrue(child.RagdollRig.IsRagdollActive);
+
+            // Reset root/ragdoll cleanly above trampoline and trigger bounce
+            child.RagdollRig.SetRagdollActive(false, Vector3.zero);
+            child.transform.position = trampoline.transform.position + Vector3.up * 0.75f;
+            yield return new WaitForFixedUpdate();
+
+            child.LaunchFromTrampoline(Vector3.up * 12.5f);
+            yield return new WaitForFixedUpdate();
+
+            float upVel = child.RagdollRig.TorsoVelocity.y;
+            Assert.Greater(upVel, 4.0f, "Trampoline launch must propel RescueTarget ragdoll upward");
+
+            yield return new WaitForSeconds(1.2f);
+
+            Vector3 torsoPos = child.RagdollRig.TorsoWorldPosition;
+            Assert.IsTrue(float.IsFinite(torsoPos.x) && float.IsFinite(torsoPos.y) && float.IsFinite(torsoPos.z), "Ragdoll position must remain finite");
+            Assert.Greater(torsoPos.y, -1.0f, "Ragdoll must not tunnel below world floor");
+        }
+
+        [UnityTest]
+        public IEnumerator RepoHighlight_ActivatesInFrustumLineOfSight()
+        {
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+            RescueTarget adult = Object.FindObjectsByType<RescueTarget>(FindObjectsSortMode.None)
+                .FirstOrDefault(r => r.Kind == RescueTargetKind.Adult && r.transform.position.y < 1.5f);
+            Assert.IsNotNull(adult, "Floor 1 Adult RescueTarget must exist");
+
+            CharacterController cc = motor.GetComponent<CharacterController>();
+            cc.enabled = false;
+            Vector3 viewPos = adult.transform.position - Vector3.forward * 4.0f + Vector3.up * 1.0f;
+            motor.transform.position = viewPos;
+            Vector3 lookDir = adult.CenterPosition - (viewPos + Vector3.up * 0.65f);
+            motor.transform.rotation = Quaternion.LookRotation(new Vector3(lookDir.x, 0f, lookDir.z).normalized, Vector3.up);
+            if (motor.CameraPivot != null)
+            {
+                motor.CameraPivot.localRotation = Quaternion.identity;
+            }
+            cc.enabled = true;
+
+            float timeout = Time.time + 0.6f;
+            while (Time.time < timeout && adult.HighlightWeight <= 0.5f)
+            {
+                yield return null;
+            }
+
+            Assert.Greater(adult.HighlightWeight, 0.5f, "RescueTarget in clear frustum line of sight must activate R.E.P.O. highlight");
         }
     }
 }

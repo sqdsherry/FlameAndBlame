@@ -10,27 +10,22 @@ namespace FlameAndBlame.Player
         [SerializeField] private Transform holdPivot;
         [SerializeField] private Transform cameraTransform;
         [SerializeField] private HydrantNozzle initialNozzle;
-        [SerializeField] private float interactDistance = 3.5f;
 
         private IInputReader _inputReader;
-        private SignalBus _signalBus;
         private HydrantNozzle _heldNozzle;
-        private string _lastPrompt = string.Empty;
 
         public HydrantNozzle HeldNozzle => _heldNozzle;
 
         [Inject]
-        public void Construct(IInputReader inputReader, SignalBus signalBus)
+        public void Construct(IInputReader inputReader)
         {
             _inputReader = inputReader;
-            _signalBus = signalBus;
         }
 
         private void Start()
         {
             if (_inputReader != null)
             {
-                _inputReader.OnInteractPressed += HandleInteract;
                 _inputReader.OnDropHosePressed += HandleDropHose;
             }
 
@@ -44,23 +39,7 @@ namespace FlameAndBlame.Player
         {
             if (_inputReader != null)
             {
-                _inputReader.OnInteractPressed -= HandleInteract;
                 _inputReader.OnDropHosePressed -= HandleDropHose;
-            }
-        }
-
-        private void Update()
-        {
-            string prompt = string.Empty;
-            if (TryFindInteractable(out IInteractable interactable))
-            {
-                prompt = interactable.PromptText;
-            }
-
-            if (prompt != _lastPrompt)
-            {
-                _lastPrompt = prompt;
-                _signalBus?.Fire(new InteractionPromptSignal(prompt));
             }
         }
 
@@ -106,33 +85,6 @@ namespace FlameAndBlame.Player
             Transform cam = cameraTransform != null ? cameraTransform : transform;
             Vector3 velocity = cam.forward * 5f + Vector3.up * 2f;
             ForceDetachNozzle(velocity, keepSpraying: true);
-        }
-
-        private void HandleInteract()
-        {
-            if (TryFindInteractable(out IInteractable interactable))
-            {
-                interactable.Interact(gameObject);
-            }
-        }
-
-        private bool TryFindInteractable(out IInteractable interactable)
-        {
-            interactable = null;
-            Transform originTransform = cameraTransform != null ? cameraTransform : transform;
-            Ray ray = new Ray(originTransform.position, originTransform.forward);
-
-            if (Physics.Raycast(ray, out RaycastHit hit, interactDistance, GameLayers.InteractableMask, QueryTriggerInteraction.Collide))
-            {
-                IInteractable candidate = hit.collider.GetComponentInParent<IInteractable>();
-                if (candidate != null && candidate.CanInteract(gameObject))
-                {
-                    interactable = candidate;
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 }

@@ -18,6 +18,9 @@ namespace FlameAndBlame.Juice
         public AudioClip TrampolineBoingClip { get; private set; }
         public AudioClip WoodBreakClip { get; private set; }
         public AudioClip HardLandClip { get; private set; }
+        public AudioClip CatMeowClip { get; private set; }
+        public AudioClip RescueSavedClip { get; private set; }
+        public AudioClip RagdollThudClip { get; private set; }
 
         public void Initialize()
         {
@@ -31,6 +34,9 @@ namespace FlameAndBlame.Juice
             TrampolineBoingClip = CreateTrampolineBoingClip();
             WoodBreakClip = CreateWoodBreakClip();
             HardLandClip = CreateHardLandClip();
+            CatMeowClip = CreateCatMeowClip();
+            RescueSavedClip = CreateRescueSavedClip();
+            RagdollThudClip = CreateRagdollThudClip();
         }
 
         public void Dispose()
@@ -45,6 +51,9 @@ namespace FlameAndBlame.Juice
             DestroyClip(TrampolineBoingClip);
             DestroyClip(WoodBreakClip);
             DestroyClip(HardLandClip);
+            DestroyClip(CatMeowClip);
+            DestroyClip(RescueSavedClip);
+            DestroyClip(RagdollThudClip);
         }
 
         private static void DestroyClip(AudioClip clip)
@@ -293,6 +302,71 @@ namespace FlameAndBlame.Juice
             }
 
             return BuildClip("Proc_HardLand", data);
+        }
+
+        private static AudioClip CreateCatMeowClip()
+        {
+            int samples = (int)(SampleRate * 0.36f);
+            float[] data = new float[samples];
+            float phase = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float freq = t < 0.35f
+                    ? Mathf.Lerp(640f, 980f, t / 0.35f)
+                    : Mathf.Lerp(980f, 510f, (t - 0.35f) / 0.65f);
+                phase += (2f * Mathf.PI * freq) / SampleRate;
+                float env = Mathf.Sin(Mathf.Min(1f, t * 8f) * Mathf.PI * 0.5f) * Mathf.Pow(1f - t, 0.85f);
+                float tone = Mathf.Sin(phase) * 0.62f + Mathf.Sin(phase * 2f) * 0.25f + Mathf.Sin(phase * 3f) * 0.13f;
+                data[i] = Mathf.Clamp(tone * env * 0.55f, -0.9f, 0.9f);
+            }
+
+            return BuildClip("Proc_CatMeow", data);
+        }
+
+        private static AudioClip CreateRescueSavedClip()
+        {
+            int samples = (int)(SampleRate * 0.45f);
+            float[] data = new float[samples];
+            float[] notes = { 587.33f, 880.0f };
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                int idx = t < 0.42f ? 0 : 1;
+                float localT = idx == 0 ? (t / 0.42f) : ((t - 0.42f) / 0.58f);
+                float env = Mathf.Sin(Mathf.Min(1f, localT * 7f) * Mathf.PI * 0.5f) * Mathf.Exp(-localT * 3.2f);
+                float freq = notes[idx];
+                float tone = Mathf.Sin(2f * Mathf.PI * freq * (i / (float)SampleRate)) * 0.7f
+                           + Mathf.Sin(2f * Mathf.PI * (freq * 1.5f) * (i / (float)SampleRate)) * 0.25f;
+                data[i] = Mathf.Clamp(tone * env * 0.5f, -0.9f, 0.9f);
+            }
+
+            return BuildClip("Proc_RescueSaved", data);
+        }
+
+        private static AudioClip CreateRagdollThudClip()
+        {
+            int samples = (int)(SampleRate * 0.19f);
+            float[] data = new float[samples];
+            System.Random rng = new System.Random(909);
+            float phase = 0f;
+            float lp = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float freq = Mathf.Lerp(145f, 44f, t);
+                phase += (2f * Mathf.PI * freq) / SampleRate;
+                float thump = Mathf.Sin(phase) * Mathf.Exp(-t * 16f);
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.7f + white * 0.3f;
+                float slap = lp * Mathf.Exp(-t * 32f) * 0.45f;
+                data[i] = Mathf.Clamp(thump * 0.75f + slap, -0.92f, 0.92f);
+            }
+
+            return BuildClip("Proc_RagdollThud", data);
         }
 
         private static AudioClip BuildClip(string clipName, float[] samples)

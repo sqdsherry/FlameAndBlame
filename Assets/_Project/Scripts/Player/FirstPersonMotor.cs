@@ -27,6 +27,7 @@ namespace FlameAndBlame.Player
         private float _minAirborneYSpeed;
         private ClimbableLadder _activeLadder;
         private float _ladderReenterBlockUntil;
+        private float _carrySpeedMultiplier = 1f;
 
         public bool IsGrounded => _controller != null && _controller.isGrounded;
         public bool IsClimbing => _activeLadder != null;
@@ -171,7 +172,7 @@ namespace FlameAndBlame.Player
                 moveDir.Normalize();
             }
 
-            float targetSpeed = _inputReader.IsSprintHeld ? _config.sprintSpeed : _config.walkSpeed;
+            float targetSpeed = (_inputReader.IsSprintHeld ? _config.sprintSpeed : _config.walkSpeed) * _carrySpeedMultiplier;
 
             if (_controller.isGrounded && _verticalVelocity < 0f)
             {
@@ -307,6 +308,11 @@ namespace FlameAndBlame.Player
             {
                 _externalVelocity.y = maxUpwardSpeed;
             }
+        }
+
+        public void SetCarrySpeedMultiplier(float multiplier)
+        {
+            _carrySpeedMultiplier = Mathf.Clamp(multiplier, 0.25f, 1.25f);
         }
 
         private void OnControllerColliderHit(ControllerColliderHit hit)

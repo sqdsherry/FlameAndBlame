@@ -1,4 +1,5 @@
 using FlameAndBlame.Core;
+using FlameAndBlame.Rescue;
 using FlameAndBlame.Teammate;
 using UnityEngine;
 using UnityEngine.AI;
@@ -20,7 +21,8 @@ namespace FlameAndBlame.Props
         [SerializeField] private float impactDamageMultiplier = 18f;
         [SerializeField] private int breakDamageDollars = 380;
 
-        private readonly Collider[] _teammateOverlapBuffer = new Collider[4];
+        private readonly Collider[] _occupantOverlapBuffer = new Collider[16];
+        private readonly int[] _seenTargetIds = new int[16];
 
         private IDamageService _damageService;
         private SignalBus _signalBus;
@@ -210,17 +212,18 @@ namespace FlameAndBlame.Props
                 navObstacle.enabled = true;
             }
 
-            int teammateHits = Physics.OverlapBoxNonAlloc(
+            int occupantHits = Physics.OverlapBoxNonAlloc(
                 center + Vector3.up * 1.1f,
                 new Vector3(extents.x, 1.2f, extents.z),
-                _teammateOverlapBuffer,
+                _occupantOverlapBuffer,
                 Quaternion.identity,
-                GameLayers.TeammateMask,
+                GameLayers.TeammateMask | GameLayers.InteractableMask,
                 QueryTriggerInteraction.Ignore);
 
-            for (int i = 0; i < teammateHits; i++)
+            int seenCount = 0;
+            for (int i = 0; i < occupantHits; i++)
             {
-                Collider col = _teammateOverlapBuffer[i];
+                Collider col = _occupantOverlapBuffer[i];
                 if (col == null)
                 {
                     continue;
@@ -229,9 +232,25 @@ namespace FlameAndBlame.Props
                 TeammatePhysicsHybrid bob = col.GetComponentInParent<TeammatePhysicsHybrid>();
                 if (bob != null)
                 {
-                    Rigidbody bobRb = col.attachedRigidbody;
-                    float mass = bobRb != null ? Mathf.Max(1f, bobRb.mass) : 1f;
-                    bob.ApplyImpulse(Vector3.down * (5.5f * mass), center, gameObject);
+                    int id = bob.GetInstanceID();
+                    if (!ContainsSeenId(id, seenCount))
+                    {
+                        if (seenCount < _seenTargetIds.Length) _seenTargetIds[seenCount++] = id;
+                        float mass = bob.RagdollRig != null ? bob.RagdollRig.TotalMass : 45f;
+                        bob.ApplyImpulse(Vector3.down * (5.5f * mass), center, gameObject);
+                    }
+                    continue;
+                }
+
+                RescueTarget rescue = col.GetComponentInParent<RescueTarget>();
+                if (rescue != null && !rescue.IsRescued && !rescue.IsCarried)
+                {
+                    int id = rescue.GetInstanceID();
+                    if (!ContainsSeenId(id, seenCount))
+                    {
+                        if (seenCount < _seenTargetIds.Length) _seenTargetIds[seenCount++] = id;
+                        rescue.ApplyImpulse(Vector3.down * (4.5f * rescue.MassKg), center, gameObject);
+                    }
                 }
             }
 
@@ -263,6 +282,18 @@ namespace FlameAndBlame.Props
 
             _damageService?.AddDamage(breakDamageDollars, center);
             _signalBus?.Fire(new FloorBreachedSignal(center, breakDamageDollars));
+        }
+
+        private bool ContainsSeenId(int id, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (_seenTargetIds[i] == id)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

@@ -95,4 +95,35 @@ namespace FlameAndBlame.Core
         void Unregister(IFireTarget fire);
         void NotifyFireStateChanged(IFireTarget fire, bool extinguishedNow);
     }
+
+    public enum RescueTargetKind
+    {
+        Cat,
+        Child,
+        Adult
+    }
+
+    public interface IRescueTarget
+    {
+        RescueTargetKind Kind { get; }
+        string DisplayName { get; }
+        float MassKg { get; }
+        bool IsRescued { get; }
+        bool IsCarried { get; }
+        Bounds HighlightBounds { get; }
+        Vector3 CenterPosition { get; }
+        float HighlightWeight { get; }
+        void SetHighlightWeight(float weight01);
+        void MarkRescued(Vector3 padPos);
+    }
+
+    public interface IRescueRegistry
+    {
+        int RescuedCount { get; }
+        int TotalCount { get; }
+        IReadOnlyList<IRescueTarget> Targets { get; }
+        void Register(IRescueTarget target);
+        void Unregister(IRescueTarget target);
+        void NotifyRescued(IRescueTarget target);
+    }
 }

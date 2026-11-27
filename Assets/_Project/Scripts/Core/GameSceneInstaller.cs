@@ -1,6 +1,7 @@
 using FlameAndBlame.Fire;
 using FlameAndBlame.Juice;
 using FlameAndBlame.Player;
+using FlameAndBlame.Rescue;
 using FlameAndBlame.UI;
 using UnityEngine;
 using Zenject;
@@ -12,6 +13,7 @@ namespace FlameAndBlame.Core
         [SerializeField] private FirstPersonMotor firstPersonMotor;
         [SerializeField] private CameraJuiceController cameraJuiceController;
         [SerializeField] private GameHudPresenter gameHudPresenter;
+        [SerializeField] private RescueHighlightTracker rescueHighlightTracker;
 
         public override void InstallBindings()
         {
@@ -30,9 +32,14 @@ namespace FlameAndBlame.Core
             Container.DeclareSignal<PlayerLandedSignal>().OptionalSubscriber();
             Container.DeclareSignal<TrampolineBounceSignal>().OptionalSubscriber();
             Container.DeclareSignal<FloorBreachedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<RescueCountChangedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<RescueTargetSavedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<RescueHitSignal>().OptionalSubscriber();
+            Container.DeclareSignal<AllObjectivesCompletedSignal>().OptionalSubscriber();
 
             Container.BindInterfacesAndSelfTo<PlayerInputReader>().AsSingle();
             Container.BindInterfacesAndSelfTo<FireRegistry>().AsSingle();
+            Container.BindInterfacesAndSelfTo<RescueRegistry>().AsSingle();
             Container.BindInterfacesAndSelfTo<DamageService>().AsSingle();
             Container.BindInterfacesAndSelfTo<GameLoopService>().AsSingle();
             Container.BindInterfacesAndSelfTo<ProceduralSoundBank>().AsSingle();
@@ -52,16 +59,23 @@ namespace FlameAndBlame.Core
             {
                 Container.BindInterfacesAndSelfTo<GameHudPresenter>().FromInstance(gameHudPresenter).AsSingle();
             }
+
+            if (rescueHighlightTracker != null)
+            {
+                Container.BindInterfacesAndSelfTo<RescueHighlightTracker>().FromInstance(rescueHighlightTracker).AsSingle();
+            }
         }
 
         public void SetSceneReferences(
             FirstPersonMotor motor,
             CameraJuiceController cameraJuice,
-            GameHudPresenter hudPresenter)
+            GameHudPresenter hudPresenter,
+            RescueHighlightTracker highlightTracker = null)
         {
             firstPersonMotor = motor;
             cameraJuiceController = cameraJuice;
             gameHudPresenter = hudPresenter;
+            rescueHighlightTracker = highlightTracker;
         }
     }
 }

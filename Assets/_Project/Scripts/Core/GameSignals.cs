@@ -153,4 +153,44 @@ namespace FlameAndBlame.Core
             DamageDollars = damageDollars;
         }
     }
+
+    public readonly struct RescueCountChangedSignal
+    {
+        public readonly int Rescued;
+        public readonly int Total;
+
+        public RescueCountChangedSignal(int rescued, int total)
+        {
+            Rescued = rescued;
+            Total = total;
+        }
+    }
+
+    public readonly struct RescueTargetSavedSignal
+    {
+        public readonly RescueTargetKind Kind;
+        public readonly Vector3 WorldPos;
+
+        public RescueTargetSavedSignal(RescueTargetKind kind, Vector3 worldPos)
+        {
+            Kind = kind;
+            WorldPos = worldPos;
+        }
+    }
+
+    public readonly struct RescueHitSignal
+    {
+        public readonly RescueTargetKind Kind;
+        public readonly Vector3 WorldPos;
+
+        public RescueHitSignal(RescueTargetKind kind, Vector3 worldPos)
+        {
+            Kind = kind;
+            WorldPos = worldPos;
+        }
+    }
+
+    public readonly struct AllObjectivesCompletedSignal
+    {
+    }
 }
