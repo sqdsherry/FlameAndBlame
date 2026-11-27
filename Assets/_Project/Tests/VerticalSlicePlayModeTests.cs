@@ -96,15 +96,17 @@ namespace FlameAndBlame.Tests
             IFireRegistry fireRegistry = ctx.Container.Resolve<IFireRegistry>();
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
-            FireNode targetFire = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First();
+            FireNode targetFire = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
+                .FirstOrDefault(f => f.Position.y < 1.5f && f.Position.x > 2.0f && f.Position.x < 6.0f)
+                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First();
 
             motor.GetComponent<CharacterController>().enabled = false;
-            motor.transform.position = targetFire.Position - Vector3.forward * 2.5f + Vector3.up * 0.2f;
-            motor.transform.rotation = Quaternion.identity;
+            Vector3 playerPos = targetFire.Position - Vector3.forward * 2.5f + Vector3.up * 0.9f;
+            motor.transform.position = playerPos;
             motor.GetComponent<CharacterController>().enabled = true;
             if (motor.CameraPivot != null)
             {
-                motor.CameraPivot.localRotation = Quaternion.identity;
+                motor.SetLookDirection(targetFire.Position - motor.CameraPivot.position);
             }
 
             float startTime = Time.time;
@@ -151,8 +153,14 @@ namespace FlameAndBlame.Tests
             thruster.Deactivate();
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             Camera cam = motor.GetComponentInChildren<Camera>();
-            nozzle.GetComponent<Rigidbody>().linearVelocity = Vector3.zero;
-            nozzle.transform.position = cam.transform.position + cam.transform.forward * 1.6f;
+            motor.SetLookDirection(Vector3.forward);
+            Rigidbody nozzleRb = nozzle.GetComponent<Rigidbody>();
+            nozzleRb.linearVelocity = Vector3.zero;
+            nozzleRb.angularVelocity = Vector3.zero;
+            Vector3 targetPos = cam.transform.position + cam.transform.forward * 1.6f;
+            nozzleRb.position = targetPos;
+            nozzle.transform.position = targetPos;
+            Physics.SyncTransforms();
             yield return new WaitForFixedUpdate();
 
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.E));
@@ -452,13 +460,10 @@ namespace FlameAndBlame.Tests
             CharacterController cc = motor.GetComponent<CharacterController>();
             cc.enabled = false;
             motor.transform.position = cat.transform.position + Vector3.forward * 1.2f + Vector3.up * 0.95f;
-            motor.transform.rotation = Quaternion.identity;
             cc.enabled = true;
             if (motor.CameraPivot != null)
             {
-                Vector3 dir = (cat.CenterPosition - motor.CameraPivot.position).normalized;
-                motor.transform.rotation = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z), Vector3.up);
-                motor.CameraPivot.localRotation = Quaternion.Euler(Mathf.Asin(-dir.y) * Mathf.Rad2Deg, 0f, 0f);
+                motor.SetLookDirection(cat.CenterPosition - motor.CameraPivot.position);
             }
             yield return new WaitForFixedUpdate();
 
@@ -475,14 +480,9 @@ namespace FlameAndBlame.Tests
             // Move beside EvacuationZonePad, aim toward pad center, and press E to throw into pad
             cc.enabled = false;
             motor.transform.position = pad.transform.position + Vector3.forward * 2.8f + Vector3.up * 1.0f;
-            Vector3 toPad = (pad.transform.position - motor.transform.position);
-            toPad.y = 0f;
-            motor.transform.rotation = Quaternion.LookRotation(toPad.normalized, Vector3.up);
-            if (motor.CameraPivot != null)
-            {
-                motor.CameraPivot.localRotation = Quaternion.Euler(15f, 0f, 0f);
-            }
             cc.enabled = true;
+            Vector3 toPad = (pad.transform.position + Vector3.up * 0.35f) - (motor.CameraPivot != null ? motor.CameraPivot.position : motor.transform.position);
+            motor.SetLookDirection(toPad);
             yield return new WaitForFixedUpdate();
 
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.E));
@@ -547,15 +547,11 @@ namespace FlameAndBlame.Tests
 
             CharacterController cc = motor.GetComponent<CharacterController>();
             cc.enabled = false;
-            Vector3 viewPos = adult.transform.position - Vector3.forward * 4.0f + Vector3.up * 1.0f;
+            Vector3 viewPos = adult.transform.position + Vector3.right * 3.8f + Vector3.up * 1.0f;
             motor.transform.position = viewPos;
-            Vector3 lookDir = adult.CenterPosition - (viewPos + Vector3.up * 0.65f);
-            motor.transform.rotation = Quaternion.LookRotation(new Vector3(lookDir.x, 0f, lookDir.z).normalized, Vector3.up);
-            if (motor.CameraPivot != null)
-            {
-                motor.CameraPivot.localRotation = Quaternion.identity;
-            }
             cc.enabled = true;
+            Vector3 lookOrigin = motor.CameraPivot != null ? motor.CameraPivot.position : (viewPos + Vector3.up * 0.65f);
+            motor.SetLookDirection(adult.CenterPosition - lookOrigin);
 
             float timeout = Time.time + 0.6f;
             while (Time.time < timeout && adult.HighlightWeight <= 0.5f)

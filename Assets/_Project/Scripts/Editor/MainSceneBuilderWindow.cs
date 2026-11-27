@@ -948,6 +948,26 @@ namespace FlameAndBlame.Editor
             surface.collectObjects = CollectObjects.Children;
             surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             surface.BuildNavMesh();
+
+            EnsureFolder("Assets/_Project/Scenes", "MainGameScene");
+            string navMeshPath = "Assets/_Project/Scenes/MainGameScene/NavMesh-Environment.asset";
+            if (AssetDatabase.LoadAssetAtPath<NavMeshData>(navMeshPath) != null)
+            {
+                AssetDatabase.DeleteAsset(navMeshPath);
+            }
+
+            if (surface.navMeshData != null)
+            {
+                AssetDatabase.CreateAsset(surface.navMeshData, navMeshPath);
+                SerializedObject navSo = new SerializedObject(surface);
+                SerializedProperty dataProp = navSo.FindProperty("m_NavMeshData");
+                if (dataProp != null)
+                {
+                    dataProp.objectReferenceValue = surface.navMeshData;
+                }
+                navSo.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(surface);
+            }
         }
 
         private static FirstPersonMotor BuildPlayer(
@@ -1012,7 +1032,11 @@ namespace FlameAndBlame.Editor
             interactorSo.FindProperty("cameraTransform").objectReferenceValue = camGo.transform;
             interactorSo.ApplyModifiedPropertiesWithoutUndo();
 
-            interactionController.SetReferences(carryGo.transform, camGo.transform);
+            SerializedObject playerInteractSo = new SerializedObject(interactionController);
+            playerInteractSo.FindProperty("carryHoldPivot").objectReferenceValue = carryGo.transform;
+            playerInteractSo.FindProperty("cameraTransform").objectReferenceValue = camGo.transform;
+            playerInteractSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(interactionController);
 
             return motor;
         }
@@ -1159,10 +1183,10 @@ namespace FlameAndBlame.Editor
             CreateBoxProp(propsRoot.transform, "Cabinet_1", new Vector3(-8.4f, 0.75f, -2.0f), new Vector3(0.85f, 1.5f, 0.85f), 26f, 520, p.Metal);
             CreateBoxProp(propsRoot.transform, "Cabinet_F2", new Vector3(-8.4f, 4.75f, 7.6f), new Vector3(0.85f, 1.5f, 0.85f), 26f, 520, p.Metal);
 
-            // Stair Barricade Crates on East Wing stairs (branch 3 AxeBarricade hook)
-            CreateBoxProp(propsRoot.transform, "Crate_Stair_1", new Vector3(9.35f, 0.35f, 1.2f), new Vector3(0.7f, 0.7f, 0.7f), 6f, 160, p.Wood);
-            CreateBoxProp(propsRoot.transform, "Crate_Stair_2", new Vector3(10.55f, 1.55f, 2.8f), new Vector3(0.75f, 0.75f, 0.75f), 6.5f, 170, p.Wood);
-            CreateBoxProp(propsRoot.transform, "Crate_Stair_3", new Vector3(9.8f, 2.75f, 4.4f), new Vector3(0.8f, 0.6f, 0.6f), 5.5f, 150, p.Wood);
+            // Stair Barricade Crates resting on flat landings at bottom/top of East Wing stairs (branch 3 AxeBarricade hook)
+            CreateBoxProp(propsRoot.transform, "Crate_Stair_1", new Vector3(9.35f, 0.35f, 0.25f), new Vector3(0.7f, 0.7f, 0.7f), 6f, 160, p.Wood);
+            CreateBoxProp(propsRoot.transform, "Crate_Stair_2", new Vector3(10.65f, 0.35f, 0.25f), new Vector3(0.75f, 0.75f, 0.75f), 6.5f, 170, p.Wood);
+            CreateBoxProp(propsRoot.transform, "Crate_Stair_3", new Vector3(9.8f, 4.32f, 6.85f), new Vector3(0.8f, 0.6f, 0.6f), 5.5f, 150, p.Wood);
 
             // 3 Gas Canisters (1 on Floor 1, 2 on Floor 2 near breakable sections)
             CreateGasCanister(propsRoot.transform, "GasCanister_1", new Vector3(1.8f, 0.55f, -1.6f), p);

@@ -35,6 +35,18 @@ namespace FlameAndBlame.Player
             _motor = motor;
         }
 
+        private void Awake()
+        {
+            if (cameraTransform == null)
+            {
+                Camera cam = GetComponentInChildren<Camera>();
+                if (cam != null)
+                {
+                    cameraTransform = cam.transform;
+                }
+            }
+        }
+
         private void Start()
         {
             if (_inputReader != null)

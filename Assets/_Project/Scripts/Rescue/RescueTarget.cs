@@ -187,7 +187,7 @@ namespace FlameAndBlame.Rescue
                 return;
             }
 
-            if (State == RescueState.Waiting)
+            if (State == RescueState.Waiting || (ragdollRig != null && !ragdollRig.IsRagdollActive))
             {
                 EnterRagdollTumbling(launchVelocity);
             }

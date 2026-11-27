@@ -295,7 +295,8 @@ namespace FlameAndBlame.Core
 
             if (torsoBody != null && !torsoBody.isKinematic)
             {
-                torsoBody.AddForce(clampedImpulse * 0.7f, ForceMode.Impulse);
+                Vector3 torsoDeltaV = (clampedImpulse * 0.7f) / Mathf.Max(0.1f, torsoBody.mass);
+                torsoBody.linearVelocity = Vector3.ClampMagnitude(torsoBody.linearVelocity + torsoDeltaV, MaxSafeSpeed);
                 torsoBody.AddTorque(UnityEngine.Random.insideUnitSphere * (0.3f * torsoBody.mass), ForceMode.Impulse);
             }
 

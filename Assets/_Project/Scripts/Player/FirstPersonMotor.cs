@@ -315,6 +315,24 @@ namespace FlameAndBlame.Player
             _carrySpeedMultiplier = Mathf.Clamp(multiplier, 0.25f, 1.25f);
         }
 
+        public void SetLookDirection(Vector3 worldForward)
+        {
+            if (!IsFiniteVector(worldForward) || worldForward.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            Vector3 dir = worldForward.normalized;
+            _yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            _pitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg, -85f, 85f);
+
+            transform.localRotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (cameraPivot != null)
+            {
+                cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            }
+        }
+
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
             if (_config == null)

@@ -12,12 +12,24 @@ namespace FlameAndBlame.Rescue
         private Vector3[] _outlineBaseScales;
         private Renderer[] _outlineRenderers;
         private float _lastWeight = -1f;
+        private bool _initialized;
 
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private void Awake()
         {
+            EnsureInitialized();
+        }
+
+        private void EnsureInitialized()
+        {
+            if (_initialized)
+            {
+                return;
+            }
+            _initialized = true;
+
             _mainPropBlock = new MaterialPropertyBlock();
             _outlinePropBlock = new MaterialPropertyBlock();
 
@@ -41,6 +53,7 @@ namespace FlameAndBlame.Rescue
 
         public void SetHighlight(float weight01, Color color, float emissionIntensity)
         {
+            EnsureInitialized();
             float w = Mathf.Clamp01(weight01);
             bool showOutline = w > 0.08f;
 
