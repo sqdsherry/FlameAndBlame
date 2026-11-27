@@ -16,6 +16,7 @@ namespace FlameAndBlame.Teammate
         }
 
         [SerializeField] private ParticleSystem dizzyStarsParticles;
+        [SerializeField] private PhysicsRagdollRig ragdollRig;
         [SerializeField] private float colliderBottomOffset = 0.05f;
 
         private Rigidbody _rb;
@@ -33,6 +34,7 @@ namespace FlameAndBlame.Teammate
         private Quaternion _recoverTargetRot;
 
         public TeammateState CurrentState { get; private set; } = TeammateState.Walking;
+        public PhysicsRagdollRig RagdollRig => ragdollRig;
 
         [Inject]
         public void Construct(TeammateConfig config, SignalBus signalBus)
@@ -46,6 +48,10 @@ namespace FlameAndBlame.Teammate
             _rb = GetComponent<Rigidbody>();
             _agent = GetComponent<NavMeshAgent>();
             _collider = GetComponent<CapsuleCollider>();
+            if (ragdollRig == null)
+            {
+                ragdollRig = GetComponent<PhysicsRagdollRig>();
+            }
 
             EnterWalkingImmediate();
         }
@@ -64,11 +70,18 @@ namespace FlameAndBlame.Teammate
 
             if (CurrentState != TeammateState.Tumbling)
             {
-                EnterTumblingState();
+                EnterTumblingState(Vector3.zero);
             }
 
-            _rb.AddForce(impulse, ForceMode.Impulse);
-            _rb.AddTorque(Random.insideUnitSphere * 14f, ForceMode.Impulse);
+            if (ragdollRig != null)
+            {
+                ragdollRig.ApplyRagdollImpulse(impulse, worldHitPoint);
+            }
+            else
+            {
+                _rb.AddForce(impulse, ForceMode.Impulse);
+                _rb.AddTorque(Random.insideUnitSphere * 14f, ForceMode.Impulse);
+            }
 
             if (Time.time - _lastKnockbackSignalTime > 0.35f)
             {
@@ -77,14 +90,24 @@ namespace FlameAndBlame.Teammate
             }
         }
 
-        private void EnterTumblingState()
+        private void EnterTumblingState(Vector3 inheritVelocity)
         {
             CurrentState = TeammateState.Tumbling;
             _tumbleTimer = 0f;
             _agent.enabled = false;
-            _rb.isKinematic = false;
-            _rb.useGravity = true;
-            _rb.constraints = RigidbodyConstraints.None;
+
+            if (ragdollRig != null)
+            {
+                _rb.isKinematic = true;
+                _rb.useGravity = false;
+                ragdollRig.SetRagdollActive(true, inheritVelocity);
+            }
+            else
+            {
+                _rb.isKinematic = false;
+                _rb.useGravity = true;
+                _rb.constraints = RigidbodyConstraints.None;
+            }
 
             if (dizzyStarsParticles != null && !dizzyStarsParticles.isPlaying)
             {
@@ -105,7 +128,8 @@ namespace FlameAndBlame.Teammate
             {
                 Vector3 contact = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
                 Vector3 away = (transform.position - collision.transform.position + Vector3.up * 0.45f).normalized;
-                float speed = Mathf.Clamp(collision.relativeVelocity.magnitude * 0.9f, 4.5f, 11f) * _rb.mass;
+                float effectiveMass = ragdollRig != null ? ragdollRig.TotalMass : _rb.mass;
+                float speed = Mathf.Clamp(collision.relativeVelocity.magnitude * 0.9f, 4.5f, 11f) * effectiveMass;
                 ApplyImpulse(away * speed, contact, collision.gameObject);
             }
         }
@@ -130,16 +154,23 @@ namespace FlameAndBlame.Teammate
 
                     if (!hasGround)
                     {
-                        EnterTumblingState();
-                        _rb.AddForce(Vector3.down * 1.5f, ForceMode.VelocityChange);
+                        if (ragdollRig != null)
+                        {
+                            EnterTumblingState(Vector3.down * 1.5f);
+                        }
+                        else
+                        {
+                            EnterTumblingState(Vector3.zero);
+                            _rb.AddForce(Vector3.down * 1.5f, ForceMode.VelocityChange);
+                        }
                     }
                 }
             }
             else if (CurrentState == TeammateState.Tumbling)
             {
                 _tumbleTimer += Time.deltaTime;
-                bool settled = _tumbleTimer >= _config.minTumbleDuration &&
-                               _rb.linearVelocity.magnitude < _config.settleSpeed;
+                float speed = ragdollRig != null ? ragdollRig.TorsoVelocity.magnitude : _rb.linearVelocity.magnitude;
+                bool settled = _tumbleTimer >= _config.minTumbleDuration && speed < _config.settleSpeed;
 
                 if (settled || _tumbleTimer >= _config.maxTumbleDuration)
                 {
@@ -152,8 +183,15 @@ namespace FlameAndBlame.Teammate
                 float duration = Mathf.Max(0.05f, _config.recoverDuration);
                 float t = Mathf.Clamp01(_recoverTimer / duration);
 
-                transform.position = Vector3.Lerp(_recoverStartPos, _recoverTargetPos, t);
-                transform.rotation = Quaternion.Slerp(_recoverStartRot, _recoverTargetRot, t);
+                if (ragdollRig != null)
+                {
+                    ragdollRig.BlendPartsToBindPose(t);
+                }
+                else
+                {
+                    transform.position = Vector3.Lerp(_recoverStartPos, _recoverTargetPos, t);
+                    transform.rotation = Quaternion.Slerp(_recoverStartRot, _recoverTargetRot, t);
+                }
 
                 if (t >= 1f)
                 {
@@ -167,27 +205,51 @@ namespace FlameAndBlame.Teammate
             CurrentState = TeammateState.Recovering;
             _recoverTimer = 0f;
 
-            _rb.linearVelocity = Vector3.zero;
-            _rb.angularVelocity = Vector3.zero;
+            if (! _rb.isKinematic)
+            {
+                _rb.linearVelocity = Vector3.zero;
+                _rb.angularVelocity = Vector3.zero;
+            }
             _rb.isKinematic = true;
             _rb.useGravity = false;
+
+            if (ragdollRig != null)
+            {
+                Vector3 torsoPos = ragdollRig.TorsoWorldPosition;
+                Vector3 rayOrigin = torsoPos + Vector3.up * 1.0f;
+                Vector3 groundPos = torsoPos;
+                if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 14.0f, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                {
+                    groundPos = hit.point + Vector3.up * colliderBottomOffset;
+                }
+                else
+                {
+                    groundPos.y = colliderBottomOffset;
+                }
+
+                float yaw = ragdollRig.TorsoBody != null ? ragdollRig.TorsoBody.rotation.eulerAngles.y : transform.eulerAngles.y;
+                _recoverTargetPos = groundPos;
+                _recoverTargetRot = Quaternion.Euler(0f, yaw, 0f);
+                ragdollRig.PrepareRecoveryAtPosition(_recoverTargetPos, _recoverTargetRot);
+                return;
+            }
 
             _recoverStartPos = transform.position;
             _recoverStartRot = transform.rotation;
             _recoverTargetRot = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
 
-            Vector3 rayOrigin = transform.position + Vector3.up * 1.0f;
-            Vector3 groundPos = transform.position;
-            if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 12.0f, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+            Vector3 legacyRayOrigin = transform.position + Vector3.up * 1.0f;
+            Vector3 legacyGroundPos = transform.position;
+            if (Physics.Raycast(legacyRayOrigin, Vector3.down, out RaycastHit legacyHit, 12.0f, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
-                groundPos = hit.point + Vector3.up * colliderBottomOffset;
+                legacyGroundPos = legacyHit.point + Vector3.up * colliderBottomOffset;
             }
             else
             {
-                groundPos.y = colliderBottomOffset;
+                legacyGroundPos.y = colliderBottomOffset;
             }
 
-            _recoverTargetPos = groundPos;
+            _recoverTargetPos = legacyGroundPos;
         }
 
         private void FinishRecovery()
@@ -205,6 +267,11 @@ namespace FlameAndBlame.Teammate
             else
             {
                 navPoint = fallbackPos;
+            }
+
+            if (ragdollRig != null)
+            {
+                ragdollRig.SetRagdollActive(false, Vector3.zero);
             }
 
             transform.position = navPoint;
@@ -225,6 +292,7 @@ namespace FlameAndBlame.Teammate
             CurrentState = TeammateState.Walking;
             _rb.isKinematic = true;
             _rb.useGravity = false;
+            ragdollRig?.SetRagdollActive(false, Vector3.zero);
             _agent.enabled = true;
         }
     }

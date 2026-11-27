@@ -63,6 +63,9 @@ namespace FlameAndBlame.Juice
             _signalBus.Subscribe<GasExplosionSignal>(HandleGasExplosion);
             _signalBus.Subscribe<FireExtinguishedOneSignal>(HandleFireExtinguishedOne);
             _signalBus.Subscribe<AllFiresExtinguishedSignal>(HandleAllFiresExtinguished);
+            _signalBus.Subscribe<AllObjectivesCompletedSignal>(HandleAllObjectivesCompleted);
+            _signalBus.Subscribe<RescueTargetSavedSignal>(HandleRescueTargetSaved);
+            _signalBus.Subscribe<RescueHitSignal>(HandleRescueHit);
             _signalBus.Subscribe<PlayerLandedSignal>(HandlePlayerLanded);
             _signalBus.Subscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
             _signalBus.Subscribe<FloorBreachedSignal>(HandleFloorBreached);
@@ -77,6 +80,9 @@ namespace FlameAndBlame.Juice
             _signalBus.TryUnsubscribe<GasExplosionSignal>(HandleGasExplosion);
             _signalBus.TryUnsubscribe<FireExtinguishedOneSignal>(HandleFireExtinguishedOne);
             _signalBus.TryUnsubscribe<AllFiresExtinguishedSignal>(HandleAllFiresExtinguished);
+            _signalBus.TryUnsubscribe<AllObjectivesCompletedSignal>(HandleAllObjectivesCompleted);
+            _signalBus.TryUnsubscribe<RescueTargetSavedSignal>(HandleRescueTargetSaved);
+            _signalBus.TryUnsubscribe<RescueHitSignal>(HandleRescueHit);
             _signalBus.TryUnsubscribe<PlayerLandedSignal>(HandlePlayerLanded);
             _signalBus.TryUnsubscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
             _signalBus.TryUnsubscribe<FloorBreachedSignal>(HandleFloorBreached);
@@ -163,7 +169,29 @@ namespace FlameAndBlame.Juice
 
         private void HandleAllFiresExtinguished()
         {
-            PlayUiClip(_soundBank.VictoryChimeClip, 0.85f);
+            PlayUiClip(_soundBank.SteamClip, 0.7f);
+        }
+
+        private void HandleAllObjectivesCompleted()
+        {
+            PlayUiClip(_soundBank.VictoryChimeClip, 0.9f);
+        }
+
+        private void HandleRescueTargetSaved(RescueTargetSavedSignal signal)
+        {
+            PlayUiClip(_soundBank.RescueSavedClip, 0.85f);
+        }
+
+        private void HandleRescueHit(RescueHitSignal signal)
+        {
+            if (signal.Kind == RescueTargetKind.Cat)
+            {
+                PlayWorldClip(_soundBank.CatMeowClip, signal.WorldPos, 0.85f, UnityEngine.Random.Range(0.95f, 1.15f));
+            }
+            else
+            {
+                PlayWorldClip(_soundBank.RagdollThudClip, signal.WorldPos, 0.8f, UnityEngine.Random.Range(0.9f, 1.12f));
+            }
         }
 
         private void HandlePlayerLanded(PlayerLandedSignal signal)

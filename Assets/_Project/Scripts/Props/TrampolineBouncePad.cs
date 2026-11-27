@@ -1,5 +1,6 @@
 using FlameAndBlame.Core;
 using FlameAndBlame.Player;
+using FlameAndBlame.Rescue;
 using FlameAndBlame.Teammate;
 using UnityEngine;
 using Zenject;
@@ -91,6 +92,17 @@ namespace FlameAndBlame.Props
                     continue;
                 }
 
+                RescueTarget rescue = col.GetComponentInParent<RescueTarget>();
+                if (rescue != null && !rescue.IsRescued && !rescue.IsCarried)
+                {
+                    if (CanBounce(rescue.GetInstanceID()))
+                    {
+                        rescue.LaunchFromTrampoline(Vector3.up * 5.2f);
+                        _signalBus?.Fire(new TrampolineBounceSignal(transform.position, 5.2f, isPlayer: false));
+                    }
+                    continue;
+                }
+
                 Rigidbody rb = col.attachedRigidbody;
                 if (rb != null && !rb.isKinematic && CanBounce(rb.GetInstanceID()))
                 {
@@ -171,6 +183,21 @@ namespace FlameAndBlame.Props
 
                 TriggerVisualSquash(0.36f);
                 _signalBus?.Fire(new TrampolineBounceSignal(transform.position, teammateBounceSpeed, isPlayer: false));
+                return;
+            }
+
+            RescueTarget rescueTarget = other.GetComponentInParent<RescueTarget>();
+            if (rescueTarget != null && !rescueTarget.IsRescued && !rescueTarget.IsCarried)
+            {
+                if (!CanBounce(rescueTarget.GetInstanceID()))
+                {
+                    return;
+                }
+
+                Vector3 slightXZ = new Vector3(Random.Range(-1.1f, 1.1f), 0f, Random.Range(0.3f, 1.4f));
+                rescueTarget.LaunchFromTrampoline(Vector3.up * propBounceSpeed + slightXZ);
+                TriggerVisualSquash(0.32f);
+                _signalBus?.Fire(new TrampolineBounceSignal(transform.position, propBounceSpeed, isPlayer: false));
                 return;
             }
 
