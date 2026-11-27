@@ -15,6 +15,9 @@ namespace FlameAndBlame.Juice
         public AudioClip TeammateYellClip { get; private set; }
         public AudioClip ExplosionClip { get; private set; }
         public AudioClip VictoryChimeClip { get; private set; }
+        public AudioClip TrampolineBoingClip { get; private set; }
+        public AudioClip WoodBreakClip { get; private set; }
+        public AudioClip HardLandClip { get; private set; }
 
         public void Initialize()
         {
@@ -25,6 +28,9 @@ namespace FlameAndBlame.Juice
             TeammateYellClip = CreateTeammateYellClip();
             ExplosionClip = CreateExplosionClip();
             VictoryChimeClip = CreateVictoryChimeClip();
+            TrampolineBoingClip = CreateTrampolineBoingClip();
+            WoodBreakClip = CreateWoodBreakClip();
+            HardLandClip = CreateHardLandClip();
         }
 
         public void Dispose()
@@ -36,6 +42,9 @@ namespace FlameAndBlame.Juice
             DestroyClip(TeammateYellClip);
             DestroyClip(ExplosionClip);
             DestroyClip(VictoryChimeClip);
+            DestroyClip(TrampolineBoingClip);
+            DestroyClip(WoodBreakClip);
+            DestroyClip(HardLandClip);
         }
 
         private static void DestroyClip(AudioClip clip)
@@ -211,6 +220,79 @@ namespace FlameAndBlame.Juice
             }
 
             return BuildClip("Proc_VictoryChime", data);
+        }
+
+        private static AudioClip CreateTrampolineBoingClip()
+        {
+            int samples = (int)(SampleRate * 0.42f);
+            float[] data = new float[samples];
+            float phase = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float vibrato = Mathf.Sin(t * Mathf.PI * 16f) * 38f * (1f - t);
+                float freq = Mathf.Lerp(135f, 430f, Mathf.Pow(t, 0.55f)) + vibrato;
+                phase += (2f * Mathf.PI * freq) / SampleRate;
+                float env = Mathf.Sin(Mathf.Min(1f, t * 18f) * Mathf.PI * 0.5f) * Mathf.Exp(-t * 4.8f);
+                float tone = Mathf.Sin(phase) * 0.72f + Mathf.Sin(phase * 2f) * 0.22f;
+                data[i] = Mathf.Clamp(tone * env * 0.65f, -0.95f, 0.95f);
+            }
+
+            return BuildClip("Proc_TrampolineBoing", data);
+        }
+
+        private static AudioClip CreateWoodBreakClip()
+        {
+            int samples = (int)(SampleRate * 0.36f);
+            float[] data = new float[samples];
+            System.Random rng = new System.Random(707);
+            float phase = 0f;
+            float lp = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float freq = Mathf.Lerp(125f, 44f, t);
+                phase += (2f * Mathf.PI * freq) / SampleRate;
+                float thud = Mathf.Sin(phase) * Mathf.Exp(-t * 9f);
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.55f + white * 0.45f;
+                float snap1 = Mathf.Exp(-Mathf.Abs(t - 0.02f) * 75f);
+                float snap2 = Mathf.Exp(-Mathf.Abs(t - 0.09f) * 65f) * 0.85f;
+                float snap3 = Mathf.Exp(-Mathf.Abs(t - 0.17f) * 55f) * 0.6f;
+                float cracks = (white - lp * 0.4f) * (snap1 + snap2 + snap3);
+
+                data[i] = Mathf.Clamp((thud * 0.5f + cracks * 0.75f), -0.95f, 0.95f);
+            }
+
+            return BuildClip("Proc_WoodBreak", data);
+        }
+
+        private static AudioClip CreateHardLandClip()
+        {
+            int samples = (int)(SampleRate * 0.22f);
+            float[] data = new float[samples];
+            System.Random rng = new System.Random(808);
+            float phase = 0f;
+            float lp = 0f;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float freq = Mathf.Lerp(108f, 36f, t);
+                phase += (2f * Mathf.PI * freq) / SampleRate;
+                float thump = Mathf.Sin(phase) * Mathf.Exp(-t * 14f);
+
+                float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * 0.78f + white * 0.22f;
+                float crunch = lp * Mathf.Exp(-t * 28f) * 0.55f;
+
+                data[i] = Mathf.Clamp((thump * 0.8f + crunch), -0.95f, 0.95f);
+            }
+
+            return BuildClip("Proc_HardLand", data);
         }
 
         private static AudioClip BuildClip(string clipName, float[] samples)

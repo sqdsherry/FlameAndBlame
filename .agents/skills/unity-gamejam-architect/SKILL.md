@@ -59,3 +59,10 @@ Every architectural design you produce MUST contain:
 3. **Physics Layers & Matrix:** Named layers (`Player`, `Teammate`, `WaterIgnore`, `InteractableProp`, `Fire`, `Environment`) and what collides with what.
 4. **End-to-End Coder Prompt:** A self-contained, unambiguous prompt ready to hand to a fresh Coder agent/chat to implement the vertical slice from start to finish (including exact file paths, class/interface names, serialized fields, fallback primitive/procedural visuals & audio hooks so it works immediately without external assets, and scene setup steps or an Editor builder script).
 5. **Reviewer Acceptance Checklist:** Concrete items the Reviewer agent must verify in the resulting code.
+
+## 4. Documentation & Context Hygiene (TDD Ownership)
+- **You own `Docs/TDD.md`** (at repo root, outside `Assets/`). Whenever you design or revise architecture, update `Docs/TDD.md` with current modules, Zenject bindings (`GameSceneInstaller`, `GameConfigsInstaller`), core interfaces, physics layers/matrix, and known technical risks. Keep it concise and factual.
+- **Read `Docs/GDD.md` (read-only)** as the single source of truth for approved mechanics. Never modify `Docs/GDD.md` or invent unapproved game mechanics.
+- **Coder stays documentation-free:** Explicitly tell the Coder NOT to create or edit files in `Docs/`.
+- **Context-Saving Archive Rule:** `Docs/archive/prompts/` is **off-limits during routine work**. Do NOT read `Docs/archive/` files unless the user explicitly asks you to inspect a specific past prompt or result.
+

@@ -73,3 +73,12 @@ Your job is to protect `main`, enforce clean Unity 6 + Zenject engineering, catc
    - Ensure all `.meta` files and saved scene/project settings are committed cleanly.
    - If working on a feature branch: `git checkout main && git merge --no-ff <branch> && git push origin main`.
    - If working directly on `main` (uncommitted): stage intentionally (no junk files), commit with a clear message, and push to `origin main` only when the user approves merging/pushing.
+
+## 4. Documentation, Branch & Prompt Ledger Ownership
+- **You own `Docs/REVIEW_LOG.md` and `Docs/archive/prompts/`** (at repo root, outside `Assets/`).
+- **Mandatory Logging on Every Review / Merge / Archival Request:**
+  1. Create a separate archive file `Docs/archive/prompts/<NNN>_<branch-or-slug>.md` containing the exact prompt(s) used for that task/branch (Architect/Coder/Fix prompts provided) and the concrete outcome (commits, files changed, Play Mode notes, verdict).
+  2. Add or update **one compact summary row** in `Docs/REVIEW_LOG.md` (`ID | Date | Branch | Scope | Verdict | Archive File | Notes`).
+- **Context-Saving Archive Rule:** Treat `Docs/archive/prompts/` as **write-only by default**. NEVER read archived prompt files during routine reviews—read only `Docs/REVIEW_LOG.md`, `Docs/TDD.md`, `Docs/GDD.md` (when needed), and the current git diff. Read a specific file in `Docs/archive/prompts/` ONLY when the user explicitly requests it.
+- **Strict Role Boundaries:** Do NOT edit `Docs/GDD.md` or `Docs/TDD.md` (if code drifts from GDD/TDD, report it in your review findings), and never require the Coder to maintain `Docs/`.
+

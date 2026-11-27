@@ -18,6 +18,8 @@ MonoBehaviour:
   gravity: -22
   lookSensitivity: 0.14
   groundDrag: 10
-  airDrag: 1.2
+  airDrag: 0.85
   slamSpeedThreshold: 7.5
   playerMassPushFactor: 1.2
+  climbSpeed: 5.5
+  hardLandingSpeedThreshold: 9.5

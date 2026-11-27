@@ -11,10 +11,10 @@ namespace FlameAndBlame.Core
         public float extinguishPowerPerSec = 0.55f;
         public float propPushForce = 26f;
         public float teammateImpulse = 14f;
-        public float playerRecoilAccel = 16f;
-        public float airRecoilMultiplier = 2.1f;
-        public float maxUpwardRecoilSpeed = 11f;
-        public float pressureBuildSpeed = 0.22f;
+        public float playerRecoilAccel = 18.5f;
+        public float airRecoilMultiplier = 2.4f;
+        public float maxUpwardRecoilSpeed = 13.5f;
+        public float pressureBuildSpeed = 0.18f;
         public float pressureCoolSpeed = 0.35f;
         public float overpressureBurstThreshold = 1.0f;
         public float rogueHoseDuration = 4.5f;

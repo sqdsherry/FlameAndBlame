@@ -7,8 +7,9 @@ namespace FlameAndBlame.Hydrant
         [SerializeField] private Transform wallHydrantAnchor;
         [SerializeField] private Transform nozzleBackAnchor;
         [SerializeField] private LineRenderer tetherLine;
-        [SerializeField] private int segments = 12;
-        [SerializeField] private float sagAmount = 0.65f;
+        [SerializeField] private int segments = 20;
+        [SerializeField] private float sagAmount = 0.85f;
+        [SerializeField] private float maxSag = 2.8f;
 
         private Vector3[] _points;
 
@@ -31,6 +32,11 @@ namespace FlameAndBlame.Hydrant
             wallHydrantAnchor = wallAnchor;
             nozzleBackAnchor = nozzleAnchor;
             tetherLine = line;
+            if (segments < 3)
+            {
+                segments = 3;
+            }
+            _points = new Vector3[segments];
             if (tetherLine != null)
             {
                 tetherLine.useWorldSpace = true;
@@ -49,7 +55,7 @@ namespace FlameAndBlame.Hydrant
             Vector3 end = nozzleBackAnchor.position;
             Vector3 mid = (start + end) * 0.5f;
             float distance = Vector3.Distance(start, end);
-            mid.y -= Mathf.Min(sagAmount + distance * 0.08f, 1.5f);
+            mid.y -= Mathf.Min(sagAmount + distance * 0.08f, maxSag);
             mid.y = Mathf.Max(0.08f, mid.y);
 
             for (int i = 0; i < segments; i++)

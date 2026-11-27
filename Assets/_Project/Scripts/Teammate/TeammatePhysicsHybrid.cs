@@ -64,17 +64,7 @@ namespace FlameAndBlame.Teammate
 
             if (CurrentState != TeammateState.Tumbling)
             {
-                CurrentState = TeammateState.Tumbling;
-                _tumbleTimer = 0f;
-                _agent.enabled = false;
-                _rb.isKinematic = false;
-                _rb.useGravity = true;
-                _rb.constraints = RigidbodyConstraints.None;
-
-                if (dizzyStarsParticles != null && !dizzyStarsParticles.isPlaying)
-                {
-                    dizzyStarsParticles.Play();
-                }
+                EnterTumblingState();
             }
 
             _rb.AddForce(impulse, ForceMode.Impulse);
@@ -84,6 +74,21 @@ namespace FlameAndBlame.Teammate
             {
                 _lastKnockbackSignalTime = Time.time;
                 _signalBus?.Fire(new TeammateKnockedBackSignal(worldHitPoint));
+            }
+        }
+
+        private void EnterTumblingState()
+        {
+            CurrentState = TeammateState.Tumbling;
+            _tumbleTimer = 0f;
+            _agent.enabled = false;
+            _rb.isKinematic = false;
+            _rb.useGravity = true;
+            _rb.constraints = RigidbodyConstraints.None;
+
+            if (dizzyStarsParticles != null && !dizzyStarsParticles.isPlaying)
+            {
+                dizzyStarsParticles.Play();
             }
         }
 
@@ -112,7 +117,25 @@ namespace FlameAndBlame.Teammate
                 return;
             }
 
-            if (CurrentState == TeammateState.Tumbling)
+            if (CurrentState == TeammateState.Walking)
+            {
+                if (Time.timeSinceLevelLoad > 0.25f)
+                {
+                    bool hasGround = Physics.Raycast(
+                        transform.position + Vector3.up * 0.5f,
+                        Vector3.down,
+                        1.45f,
+                        GameLayers.EnvironmentMask,
+                        QueryTriggerInteraction.Ignore);
+
+                    if (!hasGround)
+                    {
+                        EnterTumblingState();
+                        _rb.AddForce(Vector3.down * 1.5f, ForceMode.VelocityChange);
+                    }
+                }
+            }
+            else if (CurrentState == TeammateState.Tumbling)
             {
                 _tumbleTimer += Time.deltaTime;
                 bool settled = _tumbleTimer >= _config.minTumbleDuration &&
@@ -155,7 +178,7 @@ namespace FlameAndBlame.Teammate
 
             Vector3 rayOrigin = transform.position + Vector3.up * 1.0f;
             Vector3 groundPos = transform.position;
-            if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 6.0f, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 12.0f, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
                 groundPos = hit.point + Vector3.up * colliderBottomOffset;
             }
@@ -169,14 +192,19 @@ namespace FlameAndBlame.Teammate
 
         private void FinishRecovery()
         {
+            Vector3 fallbackPos = new Vector3(0f, 0f, -2f);
             Vector3 navPoint = _recoverTargetPos;
-            if (NavMesh.SamplePosition(_recoverTargetPos, out NavMeshHit hit, 4.0f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(_recoverTargetPos, out NavMeshHit hit, 4.5f, NavMesh.AllAreas))
             {
                 navPoint = hit.position;
             }
-            else if (NavMesh.SamplePosition(Vector3.zero, out NavMeshHit centerHit, 8.0f, NavMesh.AllAreas))
+            else if (NavMesh.SamplePosition(fallbackPos, out NavMeshHit centerHit, 8.0f, NavMesh.AllAreas))
             {
                 navPoint = centerHit.position;
+            }
+            else
+            {
+                navPoint = fallbackPos;
             }
 
             transform.position = navPoint;
