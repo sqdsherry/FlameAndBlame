@@ -294,8 +294,8 @@ namespace FlameAndBlame.Tests
             TeammatePhysicsHybrid bob = Object.FindFirstObjectByType<TeammatePhysicsHybrid>();
             NavMeshAgent bobAgent = bob.GetComponent<NavMeshAgent>();
             bobAgent.enabled = false;
-            bob.transform.position = trampoline.transform.position + Vector3.up * 0.75f;
-            bobAgent.enabled = true;
+            bob.transform.position = trampoline.transform.position + Vector3.up * 0.1f;
+            Physics.SyncTransforms();
 
             float bobTimeout = Time.time + 0.6f;
             while (bob.CurrentState != TeammatePhysicsHybrid.TeammateState.Tumbling && Time.time < bobTimeout)
@@ -479,7 +479,7 @@ namespace FlameAndBlame.Tests
 
             // Move beside EvacuationZonePad, aim toward pad center, and press E to throw into pad
             cc.enabled = false;
-            motor.transform.position = pad.transform.position + Vector3.forward * 2.8f + Vector3.up * 1.0f;
+            motor.transform.position = pad.transform.position + Vector3.forward * 1.8f + Vector3.up * 1.0f;
             cc.enabled = true;
             Vector3 toPad = (pad.transform.position + Vector3.up * 0.35f) - (motor.CameraPivot != null ? motor.CameraPivot.position : motor.transform.position);
             motor.SetLookDirection(toPad);

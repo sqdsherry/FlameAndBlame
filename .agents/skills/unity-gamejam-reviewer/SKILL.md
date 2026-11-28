@@ -54,9 +54,15 @@ Your job is to protect `main`, enforce clean Unity 6 + Zenject engineering, catc
    - Zero `GetComponent`, LINQ, `Camera.main`, or heap-allocating `new` collections inside `Update` or `FixedUpdate`.
    - Null-safe optional VFX/Audio references (`?.` or explicit checks) so missing optional polish never throws `NullReferenceException`.
 
-### Step 4: Build & Contest Readiness
+### Step 4: Build & Contest Readiness (Live Unity CLI Verification)
 1. Verify `ProjectSettings/EditorBuildSettings.asset` includes `MainGameScene.unity` enabled at index `0` so the Windows x64 Standalone build boots straight into gameplay.
-2. Verify any PlayMode/EditMode tests or Unity Console checks (if Unity MCP or test runner is available) pass without red errors.
+2. Run live checks against the connected Unity Editor via `unity` CLI (`C:\Users\timer\AppData\Local\Unity\bin\unity.exe` or `unity` on PATH):
+   - `unity status --format json` (confirm `state: "ready"`, not Safe Mode)
+   - `unity recompile` (0 compile errors)
+   - `unity command script eval --caller plugin --skill unity-gamejam-reviewer --code "FlameAndBlame.Editor.MainSceneBuilderWindow.BuildAndValidate();"` (rebuilds `MainGameScene` & validates Zenject `SceneContext` with 0 errors)
+   - `unity command test run --mode playmode --async-tests` + poll `unity command test status --detail full` until completed (all `FlameAndBlame.PlayModeTests` green)
+   - `unity command console get --level error --tail 50` (0 runtime/editor errors)
+   - Before final submission, verify StandaloneWindows64 build readiness (`unity command build run --target StandaloneWindows64 --output-path Builds/FlameAndBlame.exe --confirm` + `unity command build status`) and confirm Zenject reflection/types survive build stripping (`link.xml` if IL2CPP, or clean Mono x64 build).
 
 ## 3. Output Format
 

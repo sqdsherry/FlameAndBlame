@@ -970,6 +970,57 @@ namespace FlameAndBlame.Editor
             }
         }
 
+        private static void CreateGlobalPostProcessVolume()
+        {
+            EnsureFolder("Assets/_Project", "ScriptableObjects");
+            string profilePath = "Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset";
+            VolumeProfile profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, profilePath);
+            }
+
+            profile.components.RemoveAll(c => c == null);
+
+            if (!profile.TryGet(out Bloom bloom))
+            {
+                bloom = profile.Add<Bloom>(true);
+            }
+            bloom.threshold.Override(0.95f);
+            bloom.intensity.Override(0.45f);
+
+            if (!profile.TryGet(out Tonemapping tonemapping))
+            {
+                tonemapping = profile.Add<Tonemapping>(true);
+            }
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            if (!profile.TryGet(out Vignette vignette))
+            {
+                vignette = profile.Add<Vignette>(true);
+            }
+            vignette.intensity.Override(0.22f);
+
+            foreach (VolumeComponent comp in profile.components)
+            {
+                if (comp != null && !EditorUtility.IsPersistent(comp))
+                {
+                    AssetDatabase.AddObjectToAsset(comp, profile);
+                }
+            }
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            GameObject volumeGo = new GameObject("Global Volume");
+            volumeGo.layer = GameLayers.Default;
+            Volume volume = volumeGo.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 1f;
+            volume.sharedProfile = profile;
+        }
+
         private static FirstPersonMotor BuildPlayer(
             MaterialPalette p,
             out CameraJuiceController cameraJuice,
@@ -1007,7 +1058,10 @@ namespace FlameAndBlame.Editor
             cam.nearClipPlane = 0.08f;
             cam.farClipPlane = 120f;
             cam.fieldOfView = 72f;
-            camGo.AddComponent<UniversalAdditionalCameraData>();
+            UniversalAdditionalCameraData camData = camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderPostProcessing = true;
+            camData.volumeLayerMask |= 1 << GameLayers.Default;
+            CreateGlobalPostProcessVolume();
             camGo.AddComponent<AudioListener>();
             cameraJuice = camGo.AddComponent<CameraJuiceController>();
             highlightTracker = camGo.AddComponent<RescueHighlightTracker>();
