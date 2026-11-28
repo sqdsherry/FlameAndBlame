@@ -174,6 +174,12 @@ namespace FlameAndBlame.Props
                 {
                     otherCanister.IgniteFuse();
                 }
+
+                IImpactBreakable impactBreakable = col.GetComponentInParent<IImpactBreakable>();
+                if (impactBreakable != null)
+                {
+                    impactBreakable.ApplyImpactDamage(14f);
+                }
             }
 
             if (bodyRenderer != null)

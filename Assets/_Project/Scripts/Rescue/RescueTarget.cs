@@ -366,11 +366,7 @@ namespace FlameAndBlame.Rescue
             ragdollRig.ClampAllPartVelocities();
 
             Vector3 torsoPos = ragdollRig.TorsoWorldPosition;
-            if (!IsFiniteVector(torsoPos) ||
-                torsoPos.y < -5f ||
-                Mathf.Abs(torsoPos.x) > 16f ||
-                torsoPos.z < -21f ||
-                torsoPos.z > 12f)
+            if (!IsFiniteVector(torsoPos) || GameLayers.IsOutOfPlayableBounds(torsoPos))
             {
                 ragdollRig.SetRagdollActive(false, Vector3.zero);
                 transform.position = new Vector3(0f, 1.2f, -9.0f);

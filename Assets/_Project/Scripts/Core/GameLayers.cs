@@ -19,6 +19,19 @@ namespace FlameAndBlame.Core
         public const int FireMask = 1 << Fire;
         public const int SolidWaterMask = (1 << Default) | (1 << Environment) | (1 << Teammate) | (1 << InteractableProp);
 
+        public const float PlayableMinX = -24f;
+        public const float PlayableMaxX = 24f;
+        public const float PlayableMinZ = -26f;
+        public const float PlayableMaxZ = 22f;
+        public const float VoidMinY = -5f;
+
+        public static bool IsOutOfPlayableBounds(Vector3 pos)
+        {
+            return pos.y < VoidMinY
+                || pos.x < PlayableMinX || pos.x > PlayableMaxX
+                || pos.z < PlayableMinZ || pos.z > PlayableMaxZ;
+        }
+
         public static void ApplyCollisionMatrix()
         {
             for (int layer = 0; layer < 32; layer++)

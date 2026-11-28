@@ -232,4 +232,36 @@ namespace FlameAndBlame.Core
             HitWood = hitWood;
         }
     }
+
+    public readonly struct StructureCharredSignal
+    {
+        public readonly Vector3 WorldPos;
+
+        public StructureCharredSignal(Vector3 worldPos)
+        {
+            WorldPos = worldPos;
+        }
+    }
+
+    public readonly struct StructureCollapsedSignal
+    {
+        public readonly Vector3 WorldPos;
+        public readonly int DamageDollars;
+
+        public StructureCollapsedSignal(Vector3 worldPos, int damageDollars)
+        {
+            WorldPos = worldPos;
+            DamageDollars = damageDollars;
+        }
+    }
+
+    public readonly struct FireIgnitedSignal
+    {
+        public readonly Vector3 WorldPos;
+
+        public FireIgnitedSignal(Vector3 worldPos)
+        {
+            WorldPos = worldPos;
+        }
+    }
 }

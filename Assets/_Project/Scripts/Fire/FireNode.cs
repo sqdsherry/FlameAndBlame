@@ -4,8 +4,16 @@ using Zenject;
 
 namespace FlameAndBlame.Fire
 {
+    public enum FireNodeState
+    {
+        Dormant,
+        HeatingUp,
+        Burning,
+        Extinguished
+    }
+
     [RequireComponent(typeof(SphereCollider))]
-    public class FireNode : MonoBehaviour, IWaterInteractable, IFireTarget
+    public class FireNode : MonoBehaviour, IWaterInteractable, IFireTarget, IHeatReceiver
     {
         [SerializeField] private ParticleSystem fireParticles;
         [SerializeField] private ParticleSystem smokeParticles;
@@ -13,27 +21,39 @@ namespace FlameAndBlame.Fire
         [SerializeField] private Light fireLight;
         [SerializeField] private float initialIntensity = 1f;
         [SerializeField] private float baseLightIntensity = 3.5f;
+        [SerializeField] private bool startsDormant;
 
-        private readonly Collider[] _spreadBuffer = new Collider[12];
+        private readonly Collider[] _spreadBuffer = new Collider[16];
 
         private IFireRegistry _fireRegistry;
         private FireConfig _config;
+        private SignalBus _signalBus;
         private SphereCollider _collider;
 
         private float _lastWaterHitTime = -10f;
-        private float _lastExtinguishedTime = -100f;
-        private float _nextSpreadCheckTime;
+        private float _lastHeatReceivedTime = -10f;
+        private float _immuneUntil = -10f;
+        private float _nextHeatTransferTime;
+        private float _heat;
         private float _flickerOffset;
 
         public Vector3 Position => transform.position;
-        public bool IsExtinguished { get; private set; }
+        public FireNodeState State { get; private set; }
+        public bool IsBurning => State == FireNodeState.Burning;
+        public bool IsExtinguished => State != FireNodeState.Burning;
+        public bool HasEverBurned { get; private set; }
         public float Intensity { get; private set; }
+        public float Heat01 => Mathf.Clamp01(_heat);
 
         [Inject]
-        public void Construct(IFireRegistry fireRegistry, FireConfig config)
+        public void Construct(
+            IFireRegistry fireRegistry,
+            FireConfig config,
+            [InjectOptional] SignalBus signalBus)
         {
             _fireRegistry = fireRegistry;
             _config = config;
+            _signalBus = signalBus;
         }
 
         private void Awake()
@@ -45,9 +65,26 @@ namespace FlameAndBlame.Fire
 
         private void Start()
         {
-            Intensity = Mathf.Clamp01(initialIntensity);
-            IsExtinguished = Intensity <= 0f;
-            _nextSpreadCheckTime = Time.time + (_config != null ? _config.spreadInterval : 4f);
+            if (startsDormant)
+            {
+                State = FireNodeState.Dormant;
+                HasEverBurned = false;
+                Intensity = 0f;
+                _heat = 0f;
+            }
+            else
+            {
+                State = FireNodeState.Burning;
+                HasEverBurned = true;
+                Intensity = Mathf.Clamp01(initialIntensity);
+                _heat = 1f;
+                if (Intensity <= 0f)
+                {
+                    State = FireNodeState.Extinguished;
+                }
+            }
+
+            _nextHeatTransferTime = Time.time + (_config != null ? _config.heatTransferInterval : 0.6f);
 
             _fireRegistry?.Register(this);
             ApplyVisualState();
@@ -58,6 +95,51 @@ namespace FlameAndBlame.Fire
             _fireRegistry?.Unregister(this);
         }
 
+        public void ConfigureEditor(
+            ParticleSystem fireFx,
+            ParticleSystem smokeFx,
+            ParticleSystem steamFx,
+            Light lightRef,
+            float startIntensity,
+            float lightIntensity,
+            bool dormant)
+        {
+            fireParticles = fireFx;
+            smokeParticles = smokeFx;
+            steamParticles = steamFx;
+            fireLight = lightRef;
+            initialIntensity = startIntensity;
+            baseLightIntensity = lightIntensity;
+            startsDormant = dormant;
+        }
+
+        public void ApplyHeat(float heatAmount, Vector3 sourcePos)
+        {
+            if (heatAmount <= 0f || State == FireNodeState.Burning)
+            {
+                return;
+            }
+
+            if (State == FireNodeState.Extinguished && Time.time < _immuneUntil)
+            {
+                return;
+            }
+
+            if (State == FireNodeState.Dormant || State == FireNodeState.Extinguished)
+            {
+                State = FireNodeState.HeatingUp;
+                ApplyVisualState();
+            }
+
+            _heat = Mathf.Min(1f, _heat + heatAmount);
+            _lastHeatReceivedTime = Time.time;
+
+            if (_heat >= 1f && (_fireRegistry == null || _fireRegistry.CanIgniteMoreFires))
+            {
+                IgniteFromHeat();
+            }
+        }
+
         public void OnWaterHit(in WaterHitInfo hitInfo)
         {
             if (steamParticles != null && !steamParticles.isPlaying)
@@ -65,7 +147,20 @@ namespace FlameAndBlame.Fire
                 steamParticles.Play();
             }
 
-            if (IsExtinguished)
+            if (State == FireNodeState.HeatingUp)
+            {
+                float cooling = _config != null ? _config.waterCoolingRate : 0.90f;
+                _heat = Mathf.Max(0f, _heat - cooling * hitInfo.DeltaTime);
+                if (_heat <= 0.001f)
+                {
+                    _heat = 0f;
+                    State = FireNodeState.Dormant;
+                    ApplyVisualState();
+                }
+                return;
+            }
+
+            if (State != FireNodeState.Burning)
             {
                 return;
             }
@@ -78,8 +173,10 @@ namespace FlameAndBlame.Fire
             if (Intensity <= 0.001f)
             {
                 Intensity = 0f;
-                IsExtinguished = true;
-                _lastExtinguishedTime = Time.time;
+                _heat = 0f;
+                State = FireNodeState.Extinguished;
+                float immunity = _config != null ? _config.extinguishedImmunityDuration : 40f;
+                _immuneUntil = Time.time + immunity;
                 ApplyVisualState();
                 _fireRegistry?.NotifyFireStateChanged(this, extinguishedNow: true);
             }
@@ -87,21 +184,57 @@ namespace FlameAndBlame.Fire
 
         public void Reignite(float startIntensity = 0.45f)
         {
-            if (!IsExtinguished)
+            if (State == FireNodeState.Burning)
             {
                 return;
             }
 
-            IsExtinguished = false;
+            State = FireNodeState.Burning;
+            HasEverBurned = true;
             Intensity = Mathf.Clamp01(startIntensity);
+            _heat = 1f;
             _lastWaterHitTime = Time.time;
             ApplyVisualState();
+            _signalBus?.Fire(new FireIgnitedSignal(transform.position));
+            _fireRegistry?.NotifyFireStateChanged(this, extinguishedNow: false);
+        }
+
+        private void IgniteFromHeat()
+        {
+            State = FireNodeState.Burning;
+            HasEverBurned = true;
+            Intensity = 0.65f;
+            _heat = 1f;
+            _lastWaterHitTime = Time.time;
+            _nextHeatTransferTime = Time.time + (_config != null ? _config.heatTransferInterval : 0.6f);
+            ApplyVisualState();
+            _signalBus?.Fire(new FireIgnitedSignal(transform.position));
             _fireRegistry?.NotifyFireStateChanged(this, extinguishedNow: false);
         }
 
         private void Update()
         {
-            if (IsExtinguished || _config == null)
+            if (_config == null)
+            {
+                return;
+            }
+
+            if (State == FireNodeState.HeatingUp)
+            {
+                if (Time.time - _lastHeatReceivedTime > _config.heatTransferInterval * 1.5f)
+                {
+                    _heat = Mathf.Max(0f, _heat - _config.passiveCoolingRate * Time.deltaTime);
+                    if (_heat <= 0.001f)
+                    {
+                        _heat = 0f;
+                        State = FireNodeState.Dormant;
+                        ApplyVisualState();
+                    }
+                }
+                return;
+            }
+
+            if (State != FireNodeState.Burning)
             {
                 return;
             }
@@ -111,24 +244,25 @@ namespace FlameAndBlame.Fire
                 Intensity = Mathf.Min(1f, Intensity + _config.regrowRate * Time.deltaTime);
             }
 
-            if (Intensity >= _config.spreadIntensityThreshold && Time.time >= _nextSpreadCheckTime)
+            if (Intensity >= _config.spreadIntensityThreshold && Time.time >= _nextHeatTransferTime)
             {
-                _nextSpreadCheckTime = Time.time + _config.spreadInterval;
-                TrySpreadToNeighbor();
+                _nextHeatTransferTime = Time.time + _config.heatTransferInterval;
+                TransferHeatToNeighbors();
             }
 
             UpdateActiveFlicker();
         }
 
-        private void TrySpreadToNeighbor()
+        private void TransferHeatToNeighbors()
         {
             int count = Physics.OverlapSphereNonAlloc(
                 transform.position,
-                _config.spreadRadius,
+                _config.heatTransferRadius,
                 _spreadBuffer,
-                GameLayers.FireMask,
+                GameLayers.FireMask | GameLayers.EnvironmentMask,
                 QueryTriggerInteraction.Collide);
 
+            float heatAmount = _config.heatPerSecondToNeighbors * _config.heatTransferInterval * Intensity;
             for (int i = 0; i < count; i++)
             {
                 Collider col = _spreadBuffer[i];
@@ -137,52 +271,71 @@ namespace FlameAndBlame.Fire
                     continue;
                 }
 
-                FireNode neighbor = col.GetComponent<FireNode>();
-                if (neighbor != null && neighbor.IsExtinguished && Time.time - neighbor._lastExtinguishedTime > 7.5f)
+                IHeatReceiver receiver = col.GetComponentInParent<IHeatReceiver>();
+                if (receiver != null && !ReferenceEquals(receiver, this))
                 {
-                    neighbor.Reignite(0.4f);
-                    break;
+                    receiver.ApplyHeat(heatAmount, transform.position);
                 }
             }
         }
 
         private void ApplyVisualState()
         {
-            if (IsExtinguished)
+            switch (State)
             {
-                if (fireParticles != null)
-                {
-                    fireParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                }
+                case FireNodeState.Dormant:
+                case FireNodeState.Extinguished:
+                    if (fireParticles != null)
+                    {
+                        fireParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                    }
 
-                if (smokeParticles != null)
-                {
-                    smokeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                }
+                    if (smokeParticles != null)
+                    {
+                        smokeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                    }
 
-                if (fireLight != null)
-                {
-                    fireLight.enabled = false;
-                }
-            }
-            else
-            {
-                if (fireParticles != null && !fireParticles.isPlaying)
-                {
-                    fireParticles.Play();
-                }
+                    if (fireLight != null)
+                    {
+                        fireLight.enabled = false;
+                    }
+                    break;
 
-                if (smokeParticles != null && !smokeParticles.isPlaying)
-                {
-                    smokeParticles.Play();
-                }
+                case FireNodeState.HeatingUp:
+                    if (fireParticles != null)
+                    {
+                        fireParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                    }
 
-                if (fireLight != null)
-                {
-                    fireLight.enabled = true;
-                }
+                    if (smokeParticles != null && !smokeParticles.isPlaying)
+                    {
+                        smokeParticles.Play();
+                    }
 
-                UpdateActiveFlicker();
+                    if (fireLight != null)
+                    {
+                        fireLight.enabled = false;
+                    }
+                    break;
+
+                case FireNodeState.Burning:
+                    if (fireParticles != null && !fireParticles.isPlaying)
+                    {
+                        fireParticles.Play();
+                    }
+
+                    if (smokeParticles != null && !smokeParticles.isPlaying)
+                    {
+                        smokeParticles.Play();
+                    }
+
+                    if (fireLight != null)
+                    {
+                        fireLight.enabled = true;
+                    }
+
+                    UpdateActiveFlicker();
+                    break;
             }
         }
 

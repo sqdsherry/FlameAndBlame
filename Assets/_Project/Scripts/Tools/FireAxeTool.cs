@@ -142,10 +142,10 @@ namespace FlameAndBlame.Tools
             }
             else
             {
-                BreakableFloorSection floor = hit.collider.GetComponentInParent<BreakableFloorSection>();
-                if (floor != null)
+                IImpactBreakable breakable = hit.collider.GetComponentInParent<IImpactBreakable>();
+                if (breakable != null)
                 {
-                    floor.ApplyImpactDamage(12f);
+                    breakable.ApplyImpactDamage(12f);
                     hitWood = true;
                 }
                 else

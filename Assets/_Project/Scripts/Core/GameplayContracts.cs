@@ -43,6 +43,16 @@ namespace FlameAndBlame.Core
         void OnAxeChop(Vector3 hitPoint, Vector3 hitDirection, float damage, GameObject attacker);
     }
 
+    public interface IHeatReceiver
+    {
+        void ApplyHeat(float heatAmount, Vector3 sourcePos);
+    }
+
+    public interface IImpactBreakable
+    {
+        void ApplyImpactDamage(float impactSpeed);
+    }
+
     public interface IKnockbackReceiver
     {
         void ApplyImpulse(Vector3 impulse, Vector3 worldHitPoint, GameObject source = null);
@@ -124,6 +134,7 @@ namespace FlameAndBlame.Core
     public interface IFireTarget
     {
         Vector3 Position { get; }
+        bool IsBurning { get; }
         bool IsExtinguished { get; }
         float Intensity { get; }
     }
@@ -132,6 +143,7 @@ namespace FlameAndBlame.Core
     {
         int ActiveFireCount { get; }
         int TotalFireCount { get; }
+        bool CanIgniteMoreFires { get; }
         IReadOnlyList<IFireTarget> Fires { get; }
         void Register(IFireTarget fire);
         void Unregister(IFireTarget fire);

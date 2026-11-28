@@ -11,5 +11,14 @@ namespace FlameAndBlame.Core
         public float spreadRadius = 3.2f;
         public float spreadInterval = 4.0f;
         public float spreadIntensityThreshold = 0.65f;
+
+        [Header("Controlled Fire Spread")]
+        public int maxActiveFires = 12;
+        public float heatTransferRadius = 4.2f;
+        public float heatTransferInterval = 0.6f;
+        public float heatPerSecondToNeighbors = 0.22f;
+        public float waterCoolingRate = 0.90f;
+        public float passiveCoolingRate = 0.06f;
+        public float extinguishedImmunityDuration = 40f;
     }
 }
