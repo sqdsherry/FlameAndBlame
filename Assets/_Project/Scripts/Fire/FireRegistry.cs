@@ -7,15 +7,18 @@ namespace FlameAndBlame.Fire
     public sealed class FireRegistry : IFireRegistry
     {
         private readonly SignalBus _signalBus;
+        private readonly FireConfig _fireConfig;
         private readonly List<IFireTarget> _fires = new List<IFireTarget>();
 
         public int ActiveFireCount { get; private set; }
-        public int TotalFireCount => _fires.Count;
+        public int TotalFireCount { get; private set; }
+        public bool CanIgniteMoreFires => _fireConfig == null || ActiveFireCount < _fireConfig.maxActiveFires;
         public IReadOnlyList<IFireTarget> Fires => _fires;
 
-        public FireRegistry(SignalBus signalBus)
+        public FireRegistry(SignalBus signalBus, [InjectOptional] FireConfig fireConfig)
         {
             _signalBus = signalBus;
+            _fireConfig = fireConfig;
         }
 
         public void Register(IFireTarget fire)
@@ -59,14 +62,30 @@ namespace FlameAndBlame.Fire
         private void RecalculateCounts()
         {
             int active = 0;
+            int total = 0;
             for (int i = 0; i < _fires.Count; i++)
             {
-                if (!_fires[i].IsExtinguished)
+                IFireTarget target = _fires[i];
+                if (target.IsBurning)
                 {
                     active++;
                 }
+
+                if (target is FireNode node)
+                {
+                    if (node.HasEverBurned)
+                    {
+                        total++;
+                    }
+                }
+                else if (!target.IsExtinguished)
+                {
+                    total++;
+                }
             }
+
             ActiveFireCount = active;
+            TotalFireCount = total;
         }
     }
 }

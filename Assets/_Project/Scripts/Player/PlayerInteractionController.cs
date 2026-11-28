@@ -74,12 +74,48 @@ namespace FlameAndBlame.Player
             {
                 prompt = interactable.PromptText;
             }
+            else if (TryGetBlockedStructureHint(out string hint))
+            {
+                prompt = hint;
+            }
 
             if (prompt != _lastPrompt)
             {
                 _lastPrompt = prompt;
                 _signalBus?.Fire(new InteractionPromptSignal(prompt));
             }
+        }
+
+        private bool TryGetBlockedStructureHint(out string hint)
+        {
+            hint = string.Empty;
+            if (cameraTransform == null)
+            {
+                return false;
+            }
+
+            if (Physics.Raycast(
+                cameraTransform.position,
+                cameraTransform.forward,
+                out RaycastHit hit,
+                interactDistance + 0.5f,
+                GameLayers.EnvironmentMask | GameLayers.InteractableMask,
+                QueryTriggerInteraction.Ignore))
+            {
+                Props.BurnableStructureBlock block = hit.collider.GetComponentInParent<Props.BurnableStructureBlock>();
+                if (block != null && !block.IsCollapsed && !block.WaterCanBreakIntact)
+                {
+                    if (block.Kind == Props.StructureBlockKind.WoodenDoor ||
+                        block.Kind == Props.StructureBlockKind.Barricade ||
+                        block.Kind == Props.StructureBlockKind.PartitionWall)
+                    {
+                        hint = "Blocked! Press [2] for Fire Axe (or Burn)";
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         public bool TryPickupRescueTarget(RescueTarget target)

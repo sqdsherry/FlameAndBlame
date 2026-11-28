@@ -38,6 +38,9 @@ namespace FlameAndBlame.Core
             Container.DeclareSignal<BlameIncidentRecordedSignal>().OptionalSubscriber();
             Container.DeclareSignal<ToolEquippedSignal>().OptionalSubscriber();
             Container.DeclareSignal<AxeSwungSignal>().OptionalSubscriber();
+            Container.DeclareSignal<StructureCharredSignal>().OptionalSubscriber();
+            Container.DeclareSignal<StructureCollapsedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<FireIgnitedSignal>().OptionalSubscriber();
 
             Container.BindInterfacesAndSelfTo<PlayerInputReader>().AsSingle();
             Container.BindInterfacesAndSelfTo<FireRegistry>().AsSingle();

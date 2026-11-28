@@ -69,6 +69,9 @@ namespace FlameAndBlame.Juice
             _signalBus.Subscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
             _signalBus.Subscribe<FloorBreachedSignal>(HandleFloorBreached);
             _signalBus.Subscribe<AxeSwungSignal>(HandleAxeSwung);
+            _signalBus.Subscribe<StructureCharredSignal>(HandleStructureCharred);
+            _signalBus.Subscribe<StructureCollapsedSignal>(HandleStructureCollapsed);
+            _signalBus.Subscribe<FireIgnitedSignal>(HandleFireIgnited);
         }
 
         public void Dispose()
@@ -86,6 +89,9 @@ namespace FlameAndBlame.Juice
             _signalBus.TryUnsubscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
             _signalBus.TryUnsubscribe<FloorBreachedSignal>(HandleFloorBreached);
             _signalBus.TryUnsubscribe<AxeSwungSignal>(HandleAxeSwung);
+            _signalBus.TryUnsubscribe<StructureCharredSignal>(HandleStructureCharred);
+            _signalBus.TryUnsubscribe<StructureCollapsedSignal>(HandleStructureCollapsed);
+            _signalBus.TryUnsubscribe<FireIgnitedSignal>(HandleFireIgnited);
 
             if (_audioRoot != null)
             {
@@ -231,6 +237,26 @@ namespace FlameAndBlame.Juice
             }
 
             PlayWorldClip(_soundBank.WoodBreakClip, signal.WorldPos, 0.95f, UnityEngine.Random.Range(0.92f, 1.08f));
+        }
+
+        private void HandleStructureCharred(StructureCharredSignal signal)
+        {
+            PlayWorldClip(_soundBank.WoodBreakClip, signal.WorldPos, 0.55f, UnityEngine.Random.Range(0.68f, 0.78f));
+        }
+
+        private void HandleStructureCollapsed(StructureCollapsedSignal signal)
+        {
+            if (_cameraJuice != null)
+            {
+                _cameraJuice.AddTrauma(0.30f);
+            }
+
+            PlayWorldClip(_soundBank.WoodBreakClip, signal.WorldPos, 0.92f, UnityEngine.Random.Range(0.88f, 1.04f));
+        }
+
+        private void HandleFireIgnited(FireIgnitedSignal signal)
+        {
+            PlayWorldClip(_soundBank.SteamClip, signal.WorldPos, 0.60f, UnityEngine.Random.Range(0.50f, 0.62f));
         }
 
         private void PlayWorldClip(AudioClip clip, Vector3 position, float volume, float pitch)

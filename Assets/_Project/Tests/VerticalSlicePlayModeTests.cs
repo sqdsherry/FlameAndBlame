@@ -71,7 +71,7 @@ namespace FlameAndBlame.Tests
 
             Assert.AreEqual(7, fireRegistry.TotalFireCount);
             Assert.AreEqual(7, fireRegistry.ActiveFireCount);
-            Assert.AreEqual(6, rescueRegistry.TotalCount);
+            Assert.AreEqual(7, rescueRegistry.TotalCount);
             Assert.AreEqual(0, rescueRegistry.RescuedCount);
             Assert.AreEqual(0, damageService.TotalDamageDollars);
             Assert.IsFalse(gameLoop.HasWon);
@@ -81,7 +81,7 @@ namespace FlameAndBlame.Tests
 
             Assert.AreEqual(0, Object.FindObjectsByType<UnityEngine.AI.NavMeshAgent>(FindObjectsSortMode.None).Length, "No NavMeshAgent should exist in scene");
             Assert.IsNotNull(Object.FindFirstObjectByType<FireAxeTool>(), "FireAxeTool must exist on Player");
-            Assert.IsNotNull(Object.FindFirstObjectByType<ChopableBarricade>(), "ChopableBarricade must exist in scene");
+            Assert.GreaterOrEqual(Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None).Length, 10, "At least 10 BurnableStructureBlocks must exist in scene");
 
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             Assert.IsNotNull(nozzle);
@@ -98,8 +98,8 @@ namespace FlameAndBlame.Tests
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             FireNode targetFire = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
-                .FirstOrDefault(f => f.Position.y < 1.5f && f.Position.x > 2.0f && f.Position.x < 6.0f)
-                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First();
+                .FirstOrDefault(f => f.IsBurning && f.Position.y < 1.5f)
+                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First(f => f.IsBurning);
 
             motor.GetComponent<CharacterController>().enabled = false;
             Vector3 playerPos = targetFire.Position - Vector3.forward * 2.5f + Vector3.up * 0.9f;
@@ -230,7 +230,7 @@ namespace FlameAndBlame.Tests
                 SceneContext newCtx = Object.FindFirstObjectByType<SceneContext>();
                 Assert.IsNotNull(newCtx);
                 Assert.AreEqual(7, newCtx.Container.Resolve<IFireRegistry>().ActiveFireCount);
-                Assert.AreEqual(6, newCtx.Container.Resolve<IRescueRegistry>().TotalCount);
+                Assert.AreEqual(7, newCtx.Container.Resolve<IRescueRegistry>().TotalCount);
                 Assert.AreEqual(0, newCtx.Container.Resolve<IRescueRegistry>().RescuedCount);
                 Assert.AreEqual(0, newCtx.Container.Resolve<IDamageService>().TotalDamageDollars);
             }
@@ -277,10 +277,10 @@ namespace FlameAndBlame.Tests
             IDamageService damageService = ctx.Container.Resolve<IDamageService>();
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
 
-            BreakableFloorSection section = Object.FindObjectsByType<BreakableFloorSection>(FindObjectsSortMode.None)
-                .FirstOrDefault(s => s.name == "BreakableFloor_Bridge");
-            Assert.IsNotNull(section, "BreakableFloor_Bridge must exist in MainGameScene");
-            Assert.IsFalse(section.IsBroken);
+            Props.BurnableStructureBlock section = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(s => s.name == "BreakableBridge_Atrium");
+            Assert.IsNotNull(section, "BreakableBridge_Atrium must exist in MainGameScene");
+            Assert.IsFalse(section.IsCollapsed);
 
             // Stand on solid 2nd-floor slab south of BreakableFloor_Bridge and look down at it
             CharacterController cc = motor.GetComponent<CharacterController>();
@@ -306,7 +306,7 @@ namespace FlameAndBlame.Tests
 
             int initialDamage = damageService.TotalDamageDollars;
             float timeout = Time.time + 3.0f;
-            while (Time.time < timeout && !section.IsBroken)
+            while (Time.time < timeout && !section.IsCollapsed)
             {
                 InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, true));
                 InputSystem.Update();
@@ -317,7 +317,7 @@ namespace FlameAndBlame.Tests
             InputSystem.Update();
             yield return null;
 
-            Assert.IsTrue(section.IsBroken, "Continuous water jet must break BreakableFloorSection");
+            Assert.IsTrue(section.IsCollapsed, "Continuous water jet must break BreakableBridge_Atrium");
             Assert.GreaterOrEqual(damageService.TotalDamageDollars, initialDamage + 380, "Floor breach must record dollar damage");
         }
 
@@ -529,16 +529,17 @@ namespace FlameAndBlame.Tests
             PlayerToolSwitcher switcher = Object.FindFirstObjectByType<PlayerToolSwitcher>();
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             FireAxeTool axe = Object.FindFirstObjectByType<FireAxeTool>();
-            ChopableBarricade barricade = Object.FindFirstObjectByType<ChopableBarricade>();
+            Props.BurnableStructureBlock barricade = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.Kind == Props.StructureBlockKind.Barricade || b.Kind == Props.StructureBlockKind.WoodenDoor);
 
             Assert.IsNotNull(switcher);
             Assert.IsNotNull(nozzle);
             Assert.IsNotNull(axe);
             Assert.IsNotNull(barricade);
 
-            // Water does not break barricade
+            // Water does not break intact barricade/door
             barricade.OnWaterHit(new WaterHitInfo(barricade.transform.position, Vector3.back, Vector3.forward, 50f, 10f, 0.2f, switcher.gameObject));
-            Assert.IsFalse(barricade.IsBroken);
+            Assert.IsFalse(barricade.IsCollapsed);
 
             // Switch to Axe (2)
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Digit2));
@@ -554,7 +555,7 @@ namespace FlameAndBlame.Tests
 
             // Chop barricade
             barricade.OnAxeChop(barricade.transform.position, Vector3.forward, 120f, switcher.gameObject);
-            Assert.IsTrue(barricade.IsBroken);
+            Assert.IsTrue(barricade.IsCollapsed);
             Assert.GreaterOrEqual(blameService.TotalDamageDollars, 180);
 
             // Switch back to Hose (1)
@@ -628,6 +629,119 @@ namespace FlameAndBlame.Tests
             yield return new WaitForFixedUpdate();
 
             Assert.Greater(motor.transform.position.y, 0f, "Out-of-bounds player must respawn safely above ground");
+        }
+
+        [UnityTest]
+        public IEnumerator BurnableStructureBlock_ThreeStages_IntactToCharredToCollapsed_And_AutoCleanupDebris()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IBlameTrackerService blameService = ctx.Container.Resolve<IBlameTrackerService>();
+            Props.BurnableStructureBlock wall = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.Kind == Props.StructureBlockKind.PartitionWall);
+            Assert.IsNotNull(wall, "PartitionWall BurnableStructureBlock must exist");
+            Assert.AreEqual(Props.StructureState.Intact, wall.State);
+            Assert.IsFalse(wall.WaterCanBreakIntact, "PartitionWall must not break from water while Intact");
+
+            wall.OnWaterHit(new WaterHitInfo(wall.transform.position, Vector3.back, Vector3.forward, 50f, 10f, 0.5f, null));
+            Assert.AreEqual(Props.StructureState.Intact, wall.State, "Water must not break Intact PartitionWall");
+
+            int initialDamage = blameService.TotalDamageDollars;
+            wall.ApplyHeat(1.2f, wall.transform.position);
+            yield return null;
+
+            Assert.AreEqual(Props.StructureState.CharredFragile, wall.State, "Heating >= 1.0 must transition to CharredFragile");
+
+            wall.ApplyImpactDamage(6.0f);
+            yield return null;
+
+            Assert.AreEqual(Props.StructureState.Collapsed, wall.State, "Impact > 4.5f on CharredFragile must collapse block");
+            Assert.Greater(blameService.TotalDamageDollars, initialDamage, "Collapse must record Blame damage");
+
+            int debrisCount = 0;
+            foreach (Transform child in wall.transform)
+            {
+                if (child.name.StartsWith("Debris_"))
+                {
+                    debrisCount++;
+                }
+            }
+            Assert.That(debrisCount, Is.InRange(3, 4), "BurnableStructureBlock should have 3-4 debris pieces");
+        }
+
+        [UnityTest]
+        public IEnumerator ControlledFireSpread_HeatsDormantSocket_WaterCoolsIt_And_RespectsMaxActiveCap()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IFireRegistry fireRegistry = ctx.Container.Resolve<IFireRegistry>();
+            FireConfig fireConfig = ctx.Container.Resolve<FireConfig>();
+
+            Fire.FireNode dormant = Object.FindObjectsByType<Fire.FireNode>(FindObjectsSortMode.None)
+                .FirstOrDefault(f => f.State == Fire.FireNodeState.Dormant);
+            Assert.IsNotNull(dormant, "At least one Dormant FireNode socket must exist");
+            Assert.IsTrue(dormant.IsExtinguished, "Dormant socket must not block victory");
+
+            dormant.ApplyHeat(0.5f, dormant.transform.position + Vector3.right);
+            yield return null;
+            Assert.AreEqual(Fire.FireNodeState.HeatingUp, dormant.State, "Heat must move Dormant socket to HeatingUp");
+
+            dormant.OnWaterHit(new WaterHitInfo(dormant.transform.position, Vector3.up, Vector3.down, 40f, 5f, 1.0f, null));
+            yield return null;
+            Assert.AreEqual(Fire.FireNodeState.Dormant, dormant.State, "Water must cool HeatingUp socket back to Dormant");
+
+            // Extinguished fire must have immunity against immediate re-ignition
+            Fire.FireNode burning = Object.FindObjectsByType<Fire.FireNode>(FindObjectsSortMode.None)
+                .FirstOrDefault(f => f.State == Fire.FireNodeState.Burning);
+            Assert.IsNotNull(burning);
+            burning.OnWaterHit(new WaterHitInfo(burning.transform.position, Vector3.up, Vector3.down, 100f, 5f, 1.0f, null));
+            yield return null;
+            Assert.AreEqual(Fire.FireNodeState.Extinguished, burning.State);
+
+            burning.ApplyHeat(2.0f, burning.transform.position + Vector3.right);
+            yield return null;
+            Assert.AreEqual(Fire.FireNodeState.Extinguished, burning.State, "Extinguished fire must ignore heat during immunity window");
+
+            Assert.LessOrEqual(fireRegistry.ActiveFireCount, fireConfig.maxActiveFires, "Active fires must respect maxActiveFires cap");
+
+            // Ignite dormant sockets until we reach maxActiveFires, then verify next dormant socket cannot ignite
+            Fire.FireNode[] allNodes = Object.FindObjectsByType<Fire.FireNode>(FindObjectsSortMode.None);
+            foreach (Fire.FireNode node in allNodes)
+            {
+                if (fireRegistry.ActiveFireCount >= fireConfig.maxActiveFires)
+                {
+                    break;
+                }
+                if (node.State == Fire.FireNodeState.Dormant)
+                {
+                    node.ApplyHeat(2.0f, node.transform.position + Vector3.right);
+                }
+            }
+            yield return null;
+
+            Fire.FireNode extraDormant = allNodes.FirstOrDefault(n => n.State == Fire.FireNodeState.Dormant || n.State == Fire.FireNodeState.HeatingUp);
+            if (extraDormant != null && fireRegistry.ActiveFireCount >= fireConfig.maxActiveFires)
+            {
+                extraDormant.ApplyHeat(2.0f, extraDormant.transform.position + Vector3.right);
+                yield return null;
+                Assert.AreNotEqual(Fire.FireNodeState.Burning, extraDormant.State, "Socket must NOT ignite when maxActiveFires cap is reached");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ExpandedHouse_RescueTargetsHiddenInRooms_And_NorthRoomsInsidePlayableBounds()
+        {
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+            RescueTarget[] targets = Object.FindObjectsByType<RescueTarget>(FindObjectsSortMode.None);
+            Assert.AreEqual(7, targets.Length, "Expanded house must have 7 RescueTargets");
+
+            CharacterController cc = motor.GetComponent<CharacterController>();
+            cc.enabled = false;
+            motor.transform.position = new Vector3(1.5f, 4.9f, 15.0f);
+            cc.enabled = true;
+
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
+            Assert.Greater(motor.transform.position.z, 12.0f, "Player at Z=+15 in north rooms must NOT trigger out-of-bounds respawn");
         }
     }
 }

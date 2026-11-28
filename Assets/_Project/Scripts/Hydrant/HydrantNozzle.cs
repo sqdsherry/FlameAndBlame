@@ -206,7 +206,7 @@ namespace FlameAndBlame.Hydrant
             {
                 Vector3 pos = transform.position;
                 if (!float.IsFinite(pos.x) || !float.IsFinite(pos.y) || !float.IsFinite(pos.z) ||
-                    pos.y < -5f || Mathf.Abs(pos.x) > 16f || pos.z < -21f || pos.z > 12f)
+                    GameLayers.IsOutOfPlayableBounds(pos))
                 {
                     _rb.position = new Vector3(-3.2f, 1.2f, -11.5f);
                     _rb.linearVelocity = Vector3.zero;

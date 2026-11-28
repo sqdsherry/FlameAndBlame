@@ -179,6 +179,7 @@ namespace FlameAndBlame.Editor
             EditorUtility.SetDirty(hydrantCfg);
 
             FireConfig fireCfg = CreateOrLoadAsset<FireConfig>($"{SoFolder}/FireConfig.asset");
+            EditorUtility.SetDirty(fireCfg);
             AxeConfig axeCfg = CreateOrLoadAsset<AxeConfig>($"{SoFolder}/AxeConfig.asset");
             EditorUtility.SetDirty(axeCfg);
             JuiceConfig juiceCfg = CreateOrLoadAsset<JuiceConfig>($"{SoFolder}/JuiceConfig.asset");
@@ -234,7 +235,7 @@ namespace FlameAndBlame.Editor
                 Asphalt = CreateUrpLitMat("Mat_Asphalt", new Color(0.24f, 0.25f, 0.28f)),
                 TrampolineBlue = CreateOrLoadLitMatWithSmoothness("Mat_TrampolineBlue", new Color(0.14f, 0.62f, 0.94f), 0.55f),
                 EvacPadYellow = CreateUrpLitMat("Mat_EvacPadYellow", new Color(0.88f, 0.82f, 0.16f)),
-                BreakableWood = CreateOrLoadLitMatWithSmoothness("Mat_BreakableWood", new Color(0.62f, 0.44f, 0.27f), 0.22f),
+                BreakableWood = CreateEmissiveLitMat("Mat_BreakableWood", new Color(0.62f, 0.44f, 0.27f), 0.22f),
                 BeaconRed = CreateEmissiveLitMat("Mat_BeaconRed", new Color(0.95f, 0.12f, 0.12f), 0.75f),
                 BeaconBlue = CreateEmissiveLitMat("Mat_BeaconBlue", new Color(0.18f, 0.48f, 1.0f), 0.75f),
                 CatOrange = CreateEmissiveLitMat("Mat_CatOrange", new Color(0.96f, 0.54f, 0.16f), 0.35f),
@@ -488,7 +489,6 @@ namespace FlameAndBlame.Editor
             CreateStaticBox(root.transform, "Fence_West", new Vector3(-14.2f, 0.5f, -4.5f), new Vector3(0.35f, 1.0f, 29.0f), p.Beam);
             CreateStaticBox(root.transform, "Fence_East", new Vector3(14.2f, 0.5f, -4.5f), new Vector3(0.35f, 1.0f, 29.0f), p.Beam);
             CreateStaticBox(root.transform, "Fence_South", new Vector3(0f, 0.5f, -18.8f), new Vector3(28.5f, 1.0f, 0.35f), p.Beam);
-            CreateStaticBox(root.transform, "Fence_North", new Vector3(0f, 0.5f, 10.2f), new Vector3(28.5f, 1.0f, 0.35f), p.Beam);
 
             // 2. FireTruck & EvacuationZonePad
             truckHoseAnchor = BuildFireTruck(root.transform, p);
@@ -513,9 +513,14 @@ namespace FlameAndBlame.Editor
             CreateStaticBox(root.transform, "WestTerrace_RailS", new Vector3(-10.75f, 4.35f, 0.1f), new Vector3(2.5f, 0.7f, 0.18f), p.Beam);
             CreateStaticBox(root.transform, "WestTerrace_RailN", new Vector3(-10.75f, 4.35f, 6.4f), new Vector3(2.5f, 0.7f, 0.18f), p.Beam);
 
-            // 4. Exterior Walls
-            // North Wall (X = -9.75..+11.75, Z = 9.5)
-            CreateStaticBox(root.transform, "Wall_North", new Vector3(1.0f, 4.0f, 9.75f), new Vector3(21.5f, 8.0f, 0.5f), p.Wall);
+            // 4. Exterior / Partitioned North Wall (Z = 9.75) with wide passages (>= 2.0m) into North Wing
+            // 1F: open passage at X = -7.0..-4.8 (Kitchen->North) and X = 5.2..7.2 (Boiler door)
+            CreateStaticBox(root.transform, "Wall_North_1F_W", new Vector3(-9.5f, 2.0f, 9.75f), new Vector3(5.0f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_Mid", new Vector3(0.2f, 2.0f, 9.75f), new Vector3(10.0f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_E", new Vector3(10.6f, 2.0f, 9.75f), new Vector3(6.8f, 4.0f, 0.45f), p.Wall);
+            // 2F: Study doorway at X = -2.2..-0.2 (BurnableDoor_Study)
+            CreateStaticBox(root.transform, "Wall_North_2F_W", new Vector3(-7.1f, 6.0f, 9.75f), new Vector3(9.8f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_2F_E", new Vector3(6.9f, 6.0f, 9.75f), new Vector3(14.2f, 4.0f, 0.45f), p.Wall);
 
             // West Main Wall (X = -9.5): F1 open arch into WestBay (Z = 1.5..5.0), F2 open window onto WestTerrace (Z = 1.8..4.8)
             CreateStaticBox(root.transform, "Wall_West_F1_S", new Vector3(-9.5f, 2.0f, -1.75f), new Vector3(0.45f, 4.0f, 6.5f), p.Wall);
@@ -611,9 +616,25 @@ namespace FlameAndBlame.Editor
             CreateStaticBox(root.transform, "Floor2_EastWing_Landing", new Vector3(8.5f, 3.9f, 7.95f), new Vector3(6.0f, 0.2f, 3.1f), p.Floor);
 
             // 7. 3 BreakableFloorSections inside real floor openings
-            BuildBreakableFloorSection(root.transform, "BreakableFloor_Bridge", new Vector3(0.0f, 3.9f, 2.4f), new Vector3(3.0f, 0.2f, 2.8f), p);
-            BuildBreakableFloorSection(root.transform, "BreakableFloor_West", new Vector3(-6.0f, 3.9f, 2.5f), new Vector3(3.0f, 0.2f, 3.0f), p);
-            BuildBreakableFloorSection(root.transform, "BreakableFloor_East", new Vector3(7.0f, 3.9f, 4.0f), new Vector3(3.0f, 0.2f, 3.0f), p);
+            BuildBurnableStructureBlock(root.transform, "BreakableBridge_Atrium", StructureBlockKind.BridgePlank, true, new Vector3(0.0f, 3.9f, 2.4f), new Vector3(3.0f, 0.2f, 2.8f), 2200, "Collapsed Atrium Bridge", p);
+            BuildBurnableStructureBlock(root.transform, "BreakableFloor_KidsRoom", StructureBlockKind.FloorPanel, true, new Vector3(-6.0f, 3.9f, 2.5f), new Vector3(3.0f, 0.2f, 3.0f), 2400, "Collapsed Kids Room Floor", p);
+            BuildBurnableStructureBlock(root.transform, "BreakableFloor_MasterBedroom", StructureBlockKind.FloorPanel, true, new Vector3(7.0f, 3.9f, 4.0f), new Vector3(3.0f, 0.2f, 3.0f), 2400, "Collapsed Bedroom Floor", p);
+            BuildBurnableStructureBlock(root.transform, "BreakableFloor_StudyToBoiler", StructureBlockKind.FloorPanel, true, new Vector3(5.5f, 3.9f, 13.5f), new Vector3(3.0f, 0.2f, 3.0f), 2600, "Collapsed Study Floor", p);
+
+            // North Expansion Wing (Z = 9.5 .. 17.5, X = -12.0 .. +14.0): Expanded Kitchen/Boiler on 1F, Study + Loft Mezzanine on 2F
+            CreateStaticBox(root.transform, "Floor1_NorthWing", new Vector3(1.0f, -0.25f, 13.5f), new Vector3(26.0f, 0.5f, 8.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_NorthWing_W", new Vector3(-4.0f, 3.9f, 13.5f), new Vector3(16.0f, 0.2f, 8.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_NorthWing_N", new Vector3(5.5f, 3.9f, 16.25f), new Vector3(3.0f, 0.2f, 2.5f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_NorthWing_S", new Vector3(5.5f, 3.9f, 10.75f), new Vector3(3.0f, 0.2f, 2.5f), p.Floor);
+            CreateStaticBox(root.transform, "Roof_NorthWing", new Vector3(1.0f, 8.25f, 13.5f), new Vector3(26.4f, 0.5f, 8.4f), p.Beam);
+            CreateStaticBox(root.transform, "Wall_NorthWing_N", new Vector3(1.0f, 4.0f, 17.6f), new Vector3(26.4f, 8.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_NorthWing_W", new Vector3(-12.0f, 4.0f, 13.5f), new Vector3(0.45f, 8.0f, 8.2f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_NorthWing_E", new Vector3(14.0f, 4.0f, 13.5f), new Vector3(0.45f, 8.0f, 8.2f), p.Wall);
+            // Side Loft Mezzanine over Boiler Room (Y = 6.2) + ramp (rail leaves Z = 14.7..16.5 open for ramp exit)
+            CreateStaticBox(root.transform, "Loft_Mezzanine_Slab", new Vector3(10.5f, 6.1f, 14.5f), new Vector3(6.2f, 0.2f, 5.2f), p.Floor);
+            CreateStaticBox(root.transform, "Loft_Mezzanine_Rail", new Vector3(7.5f, 6.6f, 13.2f), new Vector3(0.18f, 0.9f, 2.6f), p.Beam);
+            GameObject loftRamp = CreateStaticBox(root.transform, "Loft_Access_Ramp", new Vector3(6.2f, 5.05f, 15.6f), new Vector3(3.4f, 0.2f, 1.8f), p.BreakableWood);
+            loftRamp.transform.localRotation = Quaternion.Euler(0f, 0f, 34f);
 
             // 8. Interior Stairs Ramp in East Wing (X = 10.0, Z = 0.8..6.2, Y = 0.0..4.0)
             GameObject ramp = CreateStaticBox(root.transform, "InteriorStairsRamp", new Vector3(10.0f, 1.90f, 3.57f), new Vector3(2.4f, 0.25f, 6.75f), p.Counter);
@@ -750,28 +771,52 @@ namespace FlameAndBlame.Editor
             triggerGo.AddComponent<TriggerZoneRelay>();
         }
 
-        private static void BuildBreakableFloorSection(Transform envParent, string name, Vector3 pos, Vector3 size, MaterialPalette p)
+        private static void BuildBurnableStructureBlock(
+            Transform envParent,
+            string name,
+            StructureBlockKind kind,
+            bool waterCanBreakIntact,
+            Vector3 pos,
+            Vector3 size,
+            int blameDollars,
+            string blameLabel,
+            MaterialPalette p)
         {
-            GameObject sectionGo = new GameObject(name);
-            sectionGo.layer = GameLayers.Environment;
-            sectionGo.transform.SetParent(envParent, false);
-            sectionGo.transform.position = pos;
+            GameObject blockGo = new GameObject(name);
+            blockGo.layer = GameLayers.Environment;
+            blockGo.transform.SetParent(envParent, false);
+            blockGo.transform.position = pos;
 
-            BoxCollider col = sectionGo.AddComponent<BoxCollider>();
+            BoxCollider col = blockGo.AddComponent<BoxCollider>();
             col.size = size;
 
             GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
             visual.name = "IntactPanel";
             Object.DestroyImmediate(visual.GetComponent<Collider>());
-            visual.transform.SetParent(sectionGo.transform, false);
+            visual.transform.SetParent(blockGo.transform, false);
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = size;
             MeshRenderer rend = visual.GetComponent<Renderer>() as MeshRenderer;
             rend.sharedMaterial = p.BreakableWood;
             visual.layer = GameLayers.Environment;
 
+            ParticleSystem charSmokePs = CreateParticleSystem(
+                blockGo.transform,
+                "CharSmoke",
+                Vector3.zero,
+                p.SoftParticle,
+                new Color(0.20f, 0.18f, 0.18f, 0.55f),
+                0.45f,
+                0.95f,
+                1.2f,
+                1.4f,
+                14f,
+                10f,
+                playOnAwake: false,
+                loop: true);
+
             ParticleSystem breakPs = CreateParticleSystem(
-                sectionGo.transform,
+                blockGo.transform,
                 "BreakSplinters",
                 Vector3.zero,
                 p.SoftParticle,
@@ -787,41 +832,44 @@ namespace FlameAndBlame.Editor
 
             var emission = breakPs.emission;
             emission.rateOverTime = 0f;
-            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 24) });
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 20) });
 
-            Rigidbody[] debris = new Rigidbody[6];
+            Rigidbody[] debris = new Rigidbody[4];
             for (int i = 0; i < debris.Length; i++)
             {
                 GameObject plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 plank.name = $"Debris_{i + 1}";
                 plank.layer = GameLayers.InteractableProp;
-                plank.transform.SetParent(sectionGo.transform, false);
-                float ox = ((i % 3) - 1) * (size.x * 0.28f);
-                float oz = (i < 3 ? -0.25f : 0.25f) * size.z;
-                plank.transform.localPosition = new Vector3(ox, -0.04f, oz);
-                plank.transform.localScale = new Vector3(size.x * 0.3f, 0.12f, size.z * 0.42f);
+                plank.transform.SetParent(blockGo.transform, false);
+                float ox = ((i % 2) == 0 ? -0.22f : 0.22f) * Mathf.Max(0.4f, size.x);
+                float oz = (i < 2 ? -0.22f : 0.22f) * Mathf.Max(0.4f, size.z);
+                plank.transform.localPosition = new Vector3(ox, 0f, oz);
+                plank.transform.localScale = new Vector3(
+                    Mathf.Clamp(size.x * 0.38f, 0.18f, 0.85f),
+                    Mathf.Clamp(size.y * 0.38f, 0.12f, 0.65f),
+                    Mathf.Clamp(size.z * 0.38f, 0.18f, 0.85f));
                 plank.GetComponent<Renderer>().sharedMaterial = p.BreakableWood;
 
                 Rigidbody rb = plank.AddComponent<Rigidbody>();
-                rb.mass = 8f;
-                rb.isKinematic = true;
-                rb.useGravity = false;
+                rb.mass = 5f;
+                rb.isKinematic = false;
+                rb.useGravity = true;
                 plank.SetActive(false);
                 debris[i] = rb;
             }
 
-            BreakableFloorSection section = sectionGo.AddComponent<BreakableFloorSection>();
-            SerializedObject so = new SerializedObject(section);
-            so.FindProperty("intactRenderer").objectReferenceValue = rend;
-            so.FindProperty("intactCollider").objectReferenceValue = col;
-            so.FindProperty("breakParticles").objectReferenceValue = breakPs;
-            SerializedProperty debrisProp = so.FindProperty("debrisPieces");
-            debrisProp.arraySize = debris.Length;
-            for (int i = 0; i < debris.Length; i++)
-            {
-                debrisProp.GetArrayElementAtIndex(i).objectReferenceValue = debris[i];
-            }
-            so.ApplyModifiedPropertiesWithoutUndo();
+            BurnableStructureBlock block = blockGo.AddComponent<BurnableStructureBlock>();
+            block.ConfigureEditor(
+                kind,
+                waterCanBreakIntact,
+                100f,
+                blameDollars,
+                blameLabel,
+                col,
+                new[] { rend },
+                debris,
+                charSmokePs,
+                breakPs);
         }
 
         private static void BuildLadder(MaterialPalette p)
@@ -939,11 +987,11 @@ namespace FlameAndBlame.Editor
             boundsRoot.layer = GameLayers.Environment;
             boundsRoot.transform.SetParent(envParent, false);
 
-            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_N", new Vector3(0f, 9f, 12.2f), new Vector3(34f, 18f, 0.5f));
-            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_S", new Vector3(0f, 9f, -21.2f), new Vector3(34f, 18f, 0.5f));
-            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_E", new Vector3(16.2f, 9f, -4.5f), new Vector3(0.5f, 18f, 34f));
-            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_W", new Vector3(-16.2f, 9f, -4.5f), new Vector3(0.5f, 18f, 34f));
-            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_Ceiling", new Vector3(0f, 18.2f, -4.5f), new Vector3(34f, 0.5f, 34f));
+            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_N", new Vector3(0f, 9f, 21.0f), new Vector3(48f, 18f, 0.5f));
+            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_S", new Vector3(0f, 9f, -25.0f), new Vector3(48f, 18f, 0.5f));
+            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_E", new Vector3(23.5f, 9f, -2.0f), new Vector3(0.5f, 18f, 47f));
+            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_W", new Vector3(-23.5f, 9f, -2.0f), new Vector3(0.5f, 18f, 47f));
+            CreateInvisibleBoundary(boundsRoot.transform, "SafetyBoundary_Ceiling", new Vector3(0f, 18.2f, -2.0f), new Vector3(48f, 0.5f, 47f));
         }
 
         private static void CreateInvisibleBoundary(Transform parent, string name, Vector3 pos, Vector3 size)
@@ -1413,26 +1461,43 @@ namespace FlameAndBlame.Editor
         private static void BuildFires(MaterialPalette p)
         {
             GameObject firesRoot = new GameObject("Fires");
-            Vector3[] firePositions =
+            Vector3[] startingFirePositions =
             {
-                // Floor 1 & East Wing Stairs (4 fires)
-                new Vector3(0.4f, 0.85f, 1.2f),    // Floor 1 atrium desk
-                new Vector3(-6.8f, 1.15f, 4.2f),   // Floor 1 kitchen counter
-                new Vector3(4.2f, 0.35f, 2.2f),    // Floor 1 east hall
-                new Vector3(10.0f, 0.65f, 0.8f),   // East wing stairs base
-                // Floor 2 (3 fires)
-                new Vector3(-6.2f, 4.85f, -2.5f),  // Floor 2 south-west desk
-                new Vector3(0.0f, 4.25f, 7.2f),    // Floor 2 north gallery
-                new Vector3(7.0f, 4.25f, 4.0f)     // Floor 2 east breakable floor
+                // 7 Starting Burning Fires across key rooms
+                new Vector3(0.4f, 0.85f, 1.2f),     // 1. 1F Atrium
+                new Vector3(-7.0f, 1.15f, 5.2f),    // 2. 1F Kitchen
+                new Vector3(8.5f, 0.45f, 13.5f),    // 3. 1F Boiler Room
+                new Vector3(-6.2f, 4.85f, -2.5f),   // 4. 2F Kids Room
+                new Vector3(0.0f, 4.25f, 7.2f),     // 5. 2F North Gallery
+                new Vector3(7.0f, 4.25f, 4.0f),     // 6. 2F Master Bedroom
+                new Vector3(1.5f, 4.25f, 13.5f)     // 7. 2F Study
             };
 
-            for (int i = 0; i < firePositions.Length; i++)
+            for (int i = 0; i < startingFirePositions.Length; i++)
             {
-                CreateFireNode(firesRoot.transform, $"FireNode_{i + 1}", firePositions[i], p);
+                CreateFireNode(firesRoot.transform, $"FireNode_{i + 1}", startingFirePositions[i], p, dormant: false);
+            }
+
+            Vector3[] dormantSocketPositions =
+            {
+                // 8 Dormant Sockets (no Light component) that heat up & can ignite if unchecked
+                new Vector3(-6.5f, 0.45f, -2.5f),   // 1. 1F Living Room
+                new Vector3(-3.6f, 0.85f, 2.2f),    // 2. 1F Kitchen Doorway
+                new Vector3(4.8f, 0.85f, 2.5f),     // 3. 1F Stairwell Barricade
+                new Vector3(10.0f, 0.65f, 0.8f),    // 4. 1F East Hall
+                new Vector3(-6.0f, 4.25f, 2.5f),    // 5. 2F Kids Floor Panel
+                new Vector3(0.0f, 4.25f, 2.4f),     // 6. 2F Atrium Bridge
+                new Vector3(10.5f, 6.35f, 14.5f),   // 7. 2F Loft Mezzanine
+                new Vector3(-3.6f, 4.85f, 12.0f)    // 8. 2F North Study Hall
+            };
+
+            for (int i = 0; i < dormantSocketPositions.Length; i++)
+            {
+                CreateFireNode(firesRoot.transform, $"DormantFireSocket_{i + 1}", dormantSocketPositions[i], p, dormant: true);
             }
         }
 
-        private static void CreateFireNode(Transform parent, string name, Vector3 pos, MaterialPalette p)
+        private static void CreateFireNode(Transform parent, string name, Vector3 pos, MaterialPalette p, bool dormant)
         {
             GameObject fireGo = new GameObject(name);
             fireGo.layer = GameLayers.Fire;
@@ -1507,32 +1572,38 @@ namespace FlameAndBlame.Editor
                 playOnAwake: false,
                 loop: false);
 
-            GameObject lightGo = new GameObject("FireLight");
-            lightGo.layer = GameLayers.Fire;
-            lightGo.transform.SetParent(fireGo.transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-            Light fireLight = lightGo.AddComponent<Light>();
-            fireLight.type = LightType.Point;
-            fireLight.color = new Color(1f, 0.52f, 0.16f);
-            fireLight.intensity = 3.5f;
-            fireLight.range = 6.5f;
-            fireLight.shadows = LightShadows.None;
+            Light fireLight = null;
+            if (!dormant)
+            {
+                GameObject lightGo = new GameObject("FireLight");
+                lightGo.layer = GameLayers.Fire;
+                lightGo.transform.SetParent(fireGo.transform, false);
+                lightGo.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+                fireLight = lightGo.AddComponent<Light>();
+                fireLight.type = LightType.Point;
+                fireLight.color = new Color(1f, 0.52f, 0.16f);
+                fireLight.intensity = 3.5f;
+                fireLight.range = 6.5f;
+                fireLight.shadows = LightShadows.None;
+            }
 
             FireNode node = fireGo.AddComponent<FireNode>();
-            SerializedObject so = new SerializedObject(node);
-            so.FindProperty("fireParticles").objectReferenceValue = flamePs;
-            so.FindProperty("smokeParticles").objectReferenceValue = smokePs;
-            so.FindProperty("steamParticles").objectReferenceValue = steamPs;
-            so.FindProperty("fireLight").objectReferenceValue = fireLight;
-            so.ApplyModifiedPropertiesWithoutUndo();
+            node.ConfigureEditor(flamePs, smokePs, steamPs, fireLight, dormant ? 0f : 1f, 3.5f, dormant);
         }
 
         private static void BuildBarricades(Transform envParent, MaterialPalette p)
         {
-            CreateBarricade(envParent, "ChopableBarricade_Kitchen", new Vector3(-3.6f, 1.3f, 2.2f), new Vector3(0.24f, 2.4f, 1.9f), p);
-            CreateBarricade(envParent, "ChopableBarricade_Stairs", new Vector3(4.8f, 1.3f, 2.5f), new Vector3(1.9f, 2.4f, 0.24f), p);
+            // Burnable Doors, Barricades, and Interior Partitions (total 11 BurnableStructureBlocks with 4 floor/bridge panels)
+            BuildBurnableStructureBlock(envParent, "BurnableDoor_Kitchen", StructureBlockKind.WoodenDoor, false, new Vector3(-3.6f, 1.3f, 2.2f), new Vector3(0.24f, 2.4f, 1.9f), 850, "Smashed Kitchen Door", p);
+            BuildBurnableStructureBlock(envParent, "BurnableBarricade_Stairs", StructureBlockKind.Barricade, false, new Vector3(4.8f, 1.3f, 2.5f), new Vector3(1.9f, 2.4f, 0.24f), 900, "Cleared Stairwell Barricade", p);
+            BuildBurnableStructureBlock(envParent, "BurnableDoor_Boiler", StructureBlockKind.WoodenDoor, false, new Vector3(6.2f, 1.3f, 10.2f), new Vector3(1.9f, 2.4f, 0.24f), 950, "Smashed Boiler Door", p);
+            BuildBurnableStructureBlock(envParent, "BurnableDoor_Study", StructureBlockKind.WoodenDoor, false, new Vector3(-1.2f, 5.3f, 9.75f), new Vector3(1.9f, 2.4f, 0.24f), 950, "Smashed Study Door", p);
 
-            // Interior room partitions with doorways
+            BuildBurnableStructureBlock(envParent, "BurnablePartition_LivingRoom", StructureBlockKind.PartitionWall, false, new Vector3(-6.5f, 1.85f, 0.2f), new Vector3(3.2f, 3.6f, 0.24f), 1400, "Breached Living Room Wall", p);
+            BuildBurnableStructureBlock(envParent, "BurnablePartition_KidsRoom", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 5.85f, 2.2f), new Vector3(0.24f, 3.6f, 2.4f), 1400, "Breached Kids Room Wall", p);
+            BuildBurnableStructureBlock(envParent, "BurnablePartition_MasterBedroom", StructureBlockKind.PartitionWall, false, new Vector3(3.6f, 5.85f, 2.2f), new Vector3(0.24f, 3.6f, 2.4f), 1400, "Breached Bedroom Wall", p);
+
+            // Interior room partitions with doorways (>= 1.8m wide)
             GameObject partitions = new GameObject("RoomPartitions");
             partitions.layer = GameLayers.Environment;
             partitions.transform.SetParent(envParent, false);
@@ -1542,15 +1613,22 @@ namespace FlameAndBlame.Editor
             CreateStaticBox(partitions.transform, "Wall_1F_KitchenSouth", new Vector3(-3.6f, 1.85f, -1.8f), new Vector3(0.24f, 3.7f, 5.2f), p.Wall);
             // 1F Stairwell Wing divider (East side) with doorway at x = 4.8
             CreateStaticBox(partitions.transform, "Wall_1F_StairWest", new Vector3(2.8f, 1.85f, 2.5f), new Vector3(2.0f, 3.7f, 0.24f), p.Wall);
-            // 2F Bedroom / Office dividers
+            // 1F Boiler Room divider
+            CreateStaticBox(partitions.transform, "Wall_1F_BoilerWest", new Vector3(4.2f, 1.85f, 13.5f), new Vector3(0.24f, 3.7f, 7.2f), p.Wall);
+            // 2F Bedroom / Office / Study dividers
             CreateStaticBox(partitions.transform, "Wall_2F_BedroomEast", new Vector3(-3.6f, 5.85f, 5.8f), new Vector3(0.24f, 3.7f, 5.6f), p.Wall);
             CreateStaticBox(partitions.transform, "Wall_2F_OfficeWest", new Vector3(3.6f, 5.85f, 5.8f), new Vector3(0.24f, 3.7f, 5.6f), p.Wall);
 
             // Themed room furniture with specific Blame labels
             GameObject furniture = new GameObject("RoomFurniture");
             CreateBlameProp(furniture.transform, "Kitchen_Fridge", new Vector3(-7.6f, 1.05f, 6.8f), new Vector3(1.0f, 2.1f, 0.95f), 55f, BlameCategory.Appliance, "Kitchen Fridge", 420, p.Metal);
-            CreateBlameProp(furniture.transform, "LivingRoom_TV", new Vector3(-7.5f, 0.85f, -3.2f), new Vector3(0.35f, 0.9f, 1.6f), 25f, BlameCategory.Appliance, "Living Room TV", 650, p.VisorDark);
-            CreateBlameProp(furniture.transform, "Office_Monitor", new Vector3(7.5f, 4.95f, 6.8f), new Vector3(0.25f, 0.55f, 0.85f), 12f, BlameCategory.Appliance, "Office Monitor", 380, p.VisorDark);
+            CreateBlameProp(furniture.transform, "Kitchen_Island", new Vector3(-6.4f, 0.55f, 4.2f), new Vector3(1.8f, 1.1f, 1.0f), 45f, BlameCategory.Property, "Kitchen Island", 380, p.BreakableWood);
+            CreateBlameProp(furniture.transform, "LivingRoom_TV", new Vector3(-7.5f, 0.45f, -3.2f), new Vector3(0.35f, 0.9f, 1.6f), 25f, BlameCategory.Appliance, "Living Room TV", 650, p.VisorDark);
+            CreateBlameProp(furniture.transform, "LivingRoom_Bookcase", new Vector3(-6.2f, 1.0f, -4.1f), new Vector3(1.6f, 2.0f, 0.45f), 38f, BlameCategory.Property, "Living Room Bookcase", 310, p.BreakableWood);
+            CreateBlameProp(furniture.transform, "Boiler_HeaterTank", new Vector3(11.5f, 1.1f, 14.2f), new Vector3(1.2f, 2.2f, 1.2f), 75f, BlameCategory.Appliance, "Boiler Tank", 920, p.Metal);
+            CreateBlameProp(furniture.transform, "MasterBedroom_Bed", new Vector3(8.5f, 4.425f, 6.5f), new Vector3(2.2f, 0.85f, 2.0f), 50f, BlameCategory.Property, "Master Bed", 540, p.AdultCoat);
+            CreateStaticBox(furniture.transform, "Desk_Study", new Vector3(2.5f, 4.41f, 15.2f), new Vector3(1.4f, 0.82f, 1.2f), p.BreakableWood);
+            CreateBlameProp(furniture.transform, "Study_Monitor", new Vector3(2.5f, 5.10f, 15.2f), new Vector3(0.25f, 0.55f, 0.85f), 12f, BlameCategory.Appliance, "Study Monitor", 380, p.VisorDark);
             CreateBlameProp(furniture.transform, "Kids_ToyShelf", new Vector3(-7.4f, 4.85f, 6.5f), new Vector3(0.6f, 1.5f, 1.4f), 32f, BlameCategory.Property, "Kids Toy Shelf", 240, p.BreakableWood);
         }
 
@@ -1568,79 +1646,20 @@ namespace FlameAndBlame.Editor
             PropImpactReporter reporter = go.AddComponent<PropImpactReporter>();
             reporter.ConfigureBlame(cat, label, maxDollars);
         }
-
-        private static void CreateBarricade(Transform parent, string name, Vector3 pos, Vector3 size, MaterialPalette p)
-        {
-            GameObject go = new GameObject(name);
-            go.layer = GameLayers.Environment;
-            go.transform.SetParent(parent, false);
-            go.transform.position = pos;
-            BoxCollider col = go.AddComponent<BoxCollider>();
-            col.size = size;
-            var planks = new MeshRenderer[3];
-            for (int i = 0; i < 3; i++)
-            {
-                GameObject plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                plank.name = $"Plank_{i + 1}";
-                Object.DestroyImmediate(plank.GetComponent<Collider>());
-                plank.layer = GameLayers.Environment;
-                plank.transform.SetParent(go.transform, false);
-                plank.transform.localPosition = new Vector3(0f, -0.65f + i * 0.65f, 0f);
-                plank.transform.localScale = new Vector3(size.x, 0.32f, size.z);
-                MeshRenderer mr = plank.GetComponent<MeshRenderer>();
-                mr.sharedMaterial = p.BreakableWood;
-                planks[i] = mr;
-            }
-
-            var debris = new Rigidbody[5];
-            for (int i = 0; i < debris.Length; i++)
-            {
-                GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                piece.name = $"BarricadeDebris_{i + 1}";
-                piece.layer = GameLayers.InteractableProp;
-                piece.transform.SetParent(go.transform, false);
-                piece.transform.localPosition = new Vector3(0f, -0.6f + i * 0.3f, 0f);
-                piece.transform.localScale = new Vector3(Mathf.Min(size.x, 0.45f), 0.14f, Mathf.Min(size.z, 0.45f));
-                piece.GetComponent<MeshRenderer>().sharedMaterial = p.BreakableWood;
-                Rigidbody rb = piece.AddComponent<Rigidbody>();
-                rb.mass = 2.5f;
-                rb.isKinematic = true;
-                piece.SetActive(false);
-                debris[i] = rb;
-            }
-
-            ParticleSystem splinters = CreateParticleSystem(
-                go.transform,
-                "BarricadeSplinters",
-                Vector3.zero,
-                p.SoftParticle,
-                new Color(0.72f, 0.52f, 0.28f, 1f),
-                0.14f,
-                4.5f,
-                0.45f,
-                0f,
-                180f,
-                1f,
-                false,
-                false);
-            splinters.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-            ChopableBarricade bar = go.AddComponent<ChopableBarricade>();
-            bar.ConfigureEditor(col, planks, debris, splinters);
-        }
         private static void BuildRescueTargets(MaterialPalette p)
         {
             GameObject rescueRoot = new GameObject("RescueTargets");
 
-            // 6 Rescue Targets: 2 Cats, 2 Children, 2 Adults across 1st & 2nd floors
-            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Mittens", "Mittens", new Vector3(4.2f, 4.02f, -6.1f), p.CatOrange, p);
-            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Whiskers", "Whiskers", new Vector3(-10.75f, 4.02f, 3.25f), p.CatTuxedo, p);
+            // 7 Rescue Targets: 3 Cats, 2 Children, 2 Adults hidden inside rooms behind partitions & doors
+            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Mittens", "Mittens", new Vector3(-8.2f, 0.02f, 6.0f), p.CatOrange, p); // 1F Kitchen behind island
+            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Whiskers", "Whiskers", new Vector3(-10.75f, 4.02f, 3.25f), p.CatTuxedo, p); // 2F West Terrace
+            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Shadow", "Shadow", new Vector3(11.0f, 6.22f, 15.2f), p.CatTuxedo, p); // 2F Loft Mezzanine
 
-            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Child_Timmy", "Timmy", RescueTargetKind.Child, new Vector3(-0.6f, 4.02f, 2.6f), 0.72f, p.ChildShirt, p);
-            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Child_Lily", "Lily", RescueTargetKind.Child, new Vector3(-5.5f, 4.02f, 7.2f), 0.72f, p.HelmetYellow, p);
+            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Child_Timmy", "Timmy", RescueTargetKind.Child, new Vector3(-7.2f, 4.02f, -2.5f), 0.72f, p.ChildShirt, p); // 2F Kids Room
+            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Child_Lily", "Lily", RescueTargetKind.Child, new Vector3(2.2f, 4.02f, 14.8f), 0.72f, p.HelmetYellow, p); // 2F Study
 
-            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Adult_Lou", "Uncle Lou", RescueTargetKind.Adult, new Vector3(-4.2f, 0.02f, -2.5f), 1.0f, p.AdultCoat, p);
-            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Adult_Marco", "Chef Marco", RescueTargetKind.Adult, new Vector3(8.5f, 4.02f, 7.8f), 1.0f, p.JacketOrange, p);
+            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Adult_Lou", "Uncle Lou", RescueTargetKind.Adult, new Vector3(-7.5f, 0.02f, -3.5f), 1.0f, p.AdultCoat, p); // 1F Living Room behind bookcase
+            CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Adult_Marco", "Chef Marco", RescueTargetKind.Adult, new Vector3(9.5f, 0.02f, 14.5f), 1.0f, p.JacketOrange, p); // 1F Boiler Room
         }
 
         private static void CreateCatRescueTarget(Transform parent, string goName, string displayName, Vector3 pos, Material coatMat, MaterialPalette p)

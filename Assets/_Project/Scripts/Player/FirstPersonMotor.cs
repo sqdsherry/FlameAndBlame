@@ -117,11 +117,7 @@ namespace FlameAndBlame.Player
             }
 
             Vector3 pos = transform.position;
-            if (!IsFiniteVector(pos) ||
-                pos.y < -5f ||
-                Mathf.Abs(pos.x) > 16f ||
-                pos.z < -21f ||
-                pos.z > 12f)
+            if (!IsFiniteVector(pos) || GameLayers.IsOutOfPlayableBounds(pos))
             {
                 _controller.enabled = false;
                 _verticalVelocity = 0f;
@@ -356,12 +352,12 @@ namespace FlameAndBlame.Player
             }
 
             float impactSpeed = -Vector3.Dot(_lastFrameVelocity, hit.normal);
-            if (impactSpeed > 5.5f)
+            if (impactSpeed > 4.5f)
             {
-                BreakableFloorSection floorSection = hit.collider.GetComponentInParent<BreakableFloorSection>();
-                if (floorSection != null)
+                IImpactBreakable breakable = hit.collider.GetComponentInParent<IImpactBreakable>();
+                if (breakable != null)
                 {
-                    floorSection.ApplyImpactDamage(impactSpeed);
+                    breakable.ApplyImpactDamage(impactSpeed);
                 }
             }
 
