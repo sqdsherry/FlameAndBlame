@@ -116,6 +116,21 @@ namespace FlameAndBlame.Player
                 return;
             }
 
+            Vector3 pos = transform.position;
+            if (!IsFiniteVector(pos) ||
+                pos.y < -5f ||
+                Mathf.Abs(pos.x) > 16f ||
+                pos.z < -21f ||
+                pos.z > 12f)
+            {
+                _controller.enabled = false;
+                _verticalVelocity = 0f;
+                _externalVelocity = Vector3.zero;
+                transform.position = new Vector3(0f, 1.2f, -11.0f);
+                _controller.enabled = true;
+                return;
+            }
+
             Vector2 moveInput = _inputReader.MoveInput;
             if (!float.IsFinite(moveInput.x) || !float.IsFinite(moveInput.y))
             {

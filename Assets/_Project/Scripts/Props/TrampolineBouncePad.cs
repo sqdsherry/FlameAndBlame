@@ -1,7 +1,6 @@
 using FlameAndBlame.Core;
 using FlameAndBlame.Player;
 using FlameAndBlame.Rescue;
-using FlameAndBlame.Teammate;
 using UnityEngine;
 using Zenject;
 
@@ -22,7 +21,6 @@ namespace FlameAndBlame.Props
         [SerializeField] private float bounceCooldown = 0.25f;
         [SerializeField] private float playerGroundedBounceSpeed = 16.5f;
         [SerializeField] private float playerBoostedBounceSpeed = 18.0f;
-        [SerializeField] private float teammateBounceSpeed = 15.0f;
         [SerializeField] private float propBounceSpeed = 12.5f;
 
         private readonly BounceCooldownEntry[] _cooldowns = new BounceCooldownEntry[CooldownCapacity];
@@ -81,7 +79,7 @@ namespace FlameAndBlame.Props
                 bounds.extents + new Vector3(0.1f, 0.3f, 0.1f),
                 _waterOverlapBuffer,
                 Quaternion.identity,
-                GameLayers.PlayerMask | GameLayers.TeammateMask | GameLayers.InteractableMask,
+                GameLayers.PlayerMask | GameLayers.InteractableMask,
                 QueryTriggerInteraction.Ignore);
 
             for (int i = 0; i < count; i++)
@@ -168,24 +166,6 @@ namespace FlameAndBlame.Props
                 return;
             }
 
-            TeammatePhysicsHybrid teammate = other.GetComponentInParent<TeammatePhysicsHybrid>();
-            if (teammate != null)
-            {
-                if (!CanBounce(teammate.GetInstanceID()))
-                {
-                    return;
-                }
-
-                Rigidbody teammateRb = other.attachedRigidbody;
-                float mass = teammateRb != null ? Mathf.Max(1f, teammateRb.mass) : 1f;
-                Vector3 slightXZ = new Vector3(Random.Range(-1.4f, 1.4f), 0f, Random.Range(0.4f, 2.2f));
-                teammate.ApplyImpulse((Vector3.up * teammateBounceSpeed + slightXZ) * mass, transform.position, gameObject);
-
-                TriggerVisualSquash(0.36f);
-                _signalBus?.Fire(new TrampolineBounceSignal(transform.position, teammateBounceSpeed, isPlayer: false));
-                return;
-            }
-
             RescueTarget rescueTarget = other.GetComponentInParent<RescueTarget>();
             if (rescueTarget != null && !rescueTarget.IsRescued && !rescueTarget.IsCarried)
             {
@@ -196,6 +176,7 @@ namespace FlameAndBlame.Props
 
                 Vector3 slightXZ = new Vector3(Random.Range(-1.1f, 1.1f), 0f, Random.Range(0.3f, 1.4f));
                 rescueTarget.LaunchFromTrampoline(Vector3.up * propBounceSpeed + slightXZ);
+                rescueTarget.RecordStyleBonus(transform.position);
                 TriggerVisualSquash(0.32f);
                 _signalBus?.Fire(new TrampolineBounceSignal(transform.position, propBounceSpeed, isPlayer: false));
                 return;

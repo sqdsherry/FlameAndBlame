@@ -208,7 +208,7 @@ namespace FlameAndBlame.Hydrant
             IKnockbackReceiver knockback = hit.collider.GetComponentInParent<IKnockbackReceiver>();
             if (knockback != null)
             {
-                Vector3 impulse = (dir + Vector3.up * 0.35f).normalized * _config.teammateImpulse;
+                Vector3 impulse = (dir + Vector3.up * 0.35f).normalized * 14f;
                 knockback.ApplyImpulse(impulse, hit.point, gameObject);
             }
         }

@@ -6,11 +6,10 @@ using FlameAndBlame.Hydrant;
 using FlameAndBlame.Player;
 using FlameAndBlame.Props;
 using FlameAndBlame.Rescue;
-using FlameAndBlame.Teammate;
+using FlameAndBlame.Tools;
 using FlameAndBlame.UI;
 using NUnit.Framework;
 using UnityEngine;
-using UnityEngine.AI;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
@@ -77,10 +76,12 @@ namespace FlameAndBlame.Tests
             Assert.AreEqual(0, damageService.TotalDamageDollars);
             Assert.IsFalse(gameLoop.HasWon);
 
-            TeammatePhysicsHybrid bob = Object.FindFirstObjectByType<TeammatePhysicsHybrid>();
-            Assert.IsNotNull(bob);
-            Assert.AreEqual(TeammatePhysicsHybrid.TeammateState.Walking, bob.CurrentState);
-            Assert.IsTrue(bob.GetComponent<NavMeshAgent>().isOnNavMesh);
+            IBlameTrackerService blameService = ctx.Container.Resolve<IBlameTrackerService>();
+            Assert.IsNotNull(blameService);
+
+            Assert.AreEqual(0, Object.FindObjectsByType<UnityEngine.AI.NavMeshAgent>(FindObjectsSortMode.None).Length, "No NavMeshAgent should exist in scene");
+            Assert.IsNotNull(Object.FindFirstObjectByType<FireAxeTool>(), "FireAxeTool must exist on Player");
+            Assert.IsNotNull(Object.FindFirstObjectByType<ChopableBarricade>(), "ChopableBarricade must exist in scene");
 
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             Assert.IsNotNull(nozzle);
@@ -171,27 +172,6 @@ namespace FlameAndBlame.Tests
 
             Assert.AreEqual(HydrantNozzle.NozzleState.Held, nozzle.State);
             Assert.AreSame(nozzle, interactor.HeldNozzle);
-        }
-
-        [UnityTest]
-        public IEnumerator Teammate_TumblesOnKnockback_And_RecoversOntoNavMesh()
-        {
-            TeammatePhysicsHybrid bob = Object.FindFirstObjectByType<TeammatePhysicsHybrid>();
-            NavMeshAgent agent = bob.GetComponent<NavMeshAgent>();
-
-            bob.ApplyImpulse(new Vector3(4f, 6f, 3f), bob.transform.position);
-            Assert.AreEqual(TeammatePhysicsHybrid.TeammateState.Tumbling, bob.CurrentState);
-            Assert.IsFalse(agent.enabled);
-
-            float timeout = Time.time + 5.0f;
-            while (bob.CurrentState != TeammatePhysicsHybrid.TeammateState.Walking && Time.time < timeout)
-            {
-                yield return null;
-            }
-
-            Assert.AreEqual(TeammatePhysicsHybrid.TeammateState.Walking, bob.CurrentState);
-            Assert.IsTrue(agent.enabled);
-            Assert.IsTrue(agent.isOnNavMesh);
         }
 
         [UnityTest]
@@ -288,24 +268,6 @@ namespace FlameAndBlame.Tests
 
             Assert.GreaterOrEqual(maxExternalY, 13.5f, "Trampoline must launch player upward via LaunchExternal");
             Assert.GreaterOrEqual(maxPlayerY, 3.6f, "Trampoline bounce must carry player toward 2nd-floor height");
-
-            yield return new WaitForSeconds(0.35f);
-
-            TeammatePhysicsHybrid bob = Object.FindFirstObjectByType<TeammatePhysicsHybrid>();
-            NavMeshAgent bobAgent = bob.GetComponent<NavMeshAgent>();
-            bobAgent.enabled = false;
-            bob.transform.position = trampoline.transform.position + Vector3.up * 0.1f;
-            Physics.SyncTransforms();
-
-            float bobTimeout = Time.time + 0.6f;
-            while (bob.CurrentState != TeammatePhysicsHybrid.TeammateState.Tumbling && Time.time < bobTimeout)
-            {
-                yield return new WaitForFixedUpdate();
-            }
-
-            Assert.AreEqual(TeammatePhysicsHybrid.TeammateState.Tumbling, bob.CurrentState, "Trampoline must knock Bob into Tumbling");
-            float bobUpVel = bob.RagdollRig != null ? bob.RagdollRig.TorsoVelocity.y : bob.GetComponent<Rigidbody>().linearVelocity.y;
-            Assert.Greater(bobUpVel, 4.0f, "Bob must launch upward from trampoline");
         }
 
         [UnityTest]
@@ -319,7 +281,6 @@ namespace FlameAndBlame.Tests
                 .FirstOrDefault(s => s.name == "BreakableFloor_Bridge");
             Assert.IsNotNull(section, "BreakableFloor_Bridge must exist in MainGameScene");
             Assert.IsFalse(section.IsBroken);
-            Assert.IsFalse(section.NavObstacle.enabled, "NavMeshObstacle must start disabled while floor is intact");
 
             // Stand on solid 2nd-floor slab south of BreakableFloor_Bridge and look down at it
             CharacterController cc = motor.GetComponent<CharacterController>();
@@ -357,8 +318,6 @@ namespace FlameAndBlame.Tests
             yield return null;
 
             Assert.IsTrue(section.IsBroken, "Continuous water jet must break BreakableFloorSection");
-            Assert.IsTrue(section.NavObstacle.enabled, "NavMeshObstacle must enable on breach");
-            Assert.IsTrue(section.NavObstacle.carving, "NavMeshObstacle must carve NavMesh on breach");
             Assert.GreaterOrEqual(damageService.TotalDamageDollars, initialDamage + 380, "Floor breach must record dollar damage");
         }
 
@@ -560,6 +519,115 @@ namespace FlameAndBlame.Tests
             }
 
             Assert.Greater(adult.HighlightWeight, 0.5f, "RescueTarget in clear frustum line of sight must activate R.E.P.O. highlight");
+        }
+
+        [UnityTest]
+        public IEnumerator ToolSwitch_1_2_SwapsBetweenHoseAndAxe_And_AxeChopsBarricade()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IBlameTrackerService blameService = ctx.Container.Resolve<IBlameTrackerService>();
+            PlayerToolSwitcher switcher = Object.FindFirstObjectByType<PlayerToolSwitcher>();
+            HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
+            FireAxeTool axe = Object.FindFirstObjectByType<FireAxeTool>();
+            ChopableBarricade barricade = Object.FindFirstObjectByType<ChopableBarricade>();
+
+            Assert.IsNotNull(switcher);
+            Assert.IsNotNull(nozzle);
+            Assert.IsNotNull(axe);
+            Assert.IsNotNull(barricade);
+
+            // Water does not break barricade
+            barricade.OnWaterHit(new WaterHitInfo(barricade.transform.position, Vector3.back, Vector3.forward, 50f, 10f, 0.2f, switcher.gameObject));
+            Assert.IsFalse(barricade.IsBroken);
+
+            // Switch to Axe (2)
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Digit2));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            InputSystem.Update();
+            yield return null;
+
+            Assert.AreEqual(1, switcher.ActiveSlot);
+            Assert.IsTrue(nozzle.IsStowed);
+            Assert.IsTrue(axe.IsEquipped);
+
+            // Chop barricade
+            barricade.OnAxeChop(barricade.transform.position, Vector3.forward, 120f, switcher.gameObject);
+            Assert.IsTrue(barricade.IsBroken);
+            Assert.GreaterOrEqual(blameService.TotalDamageDollars, 180);
+
+            // Switch back to Hose (1)
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Digit1));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            InputSystem.Update();
+            yield return null;
+
+            Assert.AreEqual(0, switcher.ActiveSlot);
+            Assert.IsFalse(nozzle.IsStowed);
+            Assert.IsFalse(axe.IsEquipped);
+        }
+
+        [UnityTest]
+        public IEnumerator BlameService_RecordsSpecificIncidents_And_BuildsAggregatedReceipt()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IBlameTrackerService blameService = ctx.Container.Resolve<IBlameTrackerService>();
+
+            blameService.RecordIncident(BlameCategory.Barricade, "Chopped Barricade", 180, Vector3.zero);
+            blameService.RecordIncident(BlameCategory.Barricade, "Chopped Barricade", 180, Vector3.zero);
+            blameService.RecordIncident(BlameCategory.StyleBonus, "Launched Whiskers for Style!", 0, Vector3.zero);
+
+            var receipt = new System.Collections.Generic.List<BlameIncident>();
+            blameService.BuildAggregatedReceipt(receipt);
+
+            Assert.AreEqual(360, blameService.TotalDamageDollars);
+            Assert.AreEqual(2, receipt.Count);
+            Assert.AreEqual("Chopped Barricade", receipt[0].Description);
+            Assert.AreEqual(2, receipt[0].Count);
+            Assert.AreEqual(360, receipt[0].CostDollars);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator InteractionRaycast_BlockedByWall_And_OutOfBoundsRespawnsSafely()
+        {
+            FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
+            PlayerInteractionController interact = Object.FindFirstObjectByType<PlayerInteractionController>();
+            RescueTarget target = Object.FindFirstObjectByType<RescueTarget>();
+            Assert.IsNotNull(target);
+
+            // Place a wall between player camera and RescueTarget
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.layer = GameLayers.Environment;
+            wall.transform.position = motor.CameraPivot.position + motor.CameraPivot.forward * 1.0f;
+            wall.transform.localScale = new Vector3(4f, 4f, 0.4f);
+
+            target.transform.position = motor.CameraPivot.position + motor.CameraPivot.forward * 2.0f;
+            Physics.SyncTransforms();
+
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.E));
+            InputSystem.Update();
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            InputSystem.Update();
+            yield return null;
+
+            Assert.IsFalse(target.IsCarried, "Player must NOT pick up RescueTarget through an Environment wall");
+            Object.Destroy(wall);
+
+            // Test out-of-bounds respawn
+            CharacterController cc = motor.GetComponent<CharacterController>();
+            cc.enabled = false;
+            motor.transform.position = new Vector3(0f, -8f, 0f);
+            cc.enabled = true;
+
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
+            Assert.Greater(motor.transform.position.y, 0f, "Out-of-bounds player must respawn safely above ground");
         }
     }
 }

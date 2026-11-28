@@ -24,7 +24,6 @@ namespace FlameAndBlame.Core
             Container.DeclareSignal<WaterSprayTickSignal>().OptionalSubscriber();
             Container.DeclareSignal<PlayerSlamSignal>().OptionalSubscriber();
             Container.DeclareSignal<PropImpactSignal>().OptionalSubscriber();
-            Container.DeclareSignal<TeammateKnockedBackSignal>().OptionalSubscriber();
             Container.DeclareSignal<GasExplosionSignal>().OptionalSubscriber();
             Container.DeclareSignal<FireExtinguishedOneSignal>().OptionalSubscriber();
             Container.DeclareSignal<AllFiresExtinguishedSignal>().OptionalSubscriber();
@@ -36,11 +35,14 @@ namespace FlameAndBlame.Core
             Container.DeclareSignal<RescueTargetSavedSignal>().OptionalSubscriber();
             Container.DeclareSignal<RescueHitSignal>().OptionalSubscriber();
             Container.DeclareSignal<AllObjectivesCompletedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<BlameIncidentRecordedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<ToolEquippedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<AxeSwungSignal>().OptionalSubscriber();
 
             Container.BindInterfacesAndSelfTo<PlayerInputReader>().AsSingle();
             Container.BindInterfacesAndSelfTo<FireRegistry>().AsSingle();
             Container.BindInterfacesAndSelfTo<RescueRegistry>().AsSingle();
-            Container.BindInterfacesAndSelfTo<DamageService>().AsSingle();
+            Container.BindInterfacesAndSelfTo<BlameService>().AsSingle();
             Container.BindInterfacesAndSelfTo<GameLoopService>().AsSingle();
             Container.BindInterfacesAndSelfTo<ProceduralSoundBank>().AsSingle();
             Container.BindInterfacesAndSelfTo<JuiceFeedbackService>().AsSingle();

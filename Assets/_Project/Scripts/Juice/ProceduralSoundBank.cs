@@ -12,7 +12,6 @@ namespace FlameAndBlame.Juice
         public AudioClip FireLoopClip { get; private set; }
         public AudioClip SteamClip { get; private set; }
         public AudioClip PropImpactClip { get; private set; }
-        public AudioClip TeammateYellClip { get; private set; }
         public AudioClip ExplosionClip { get; private set; }
         public AudioClip VictoryChimeClip { get; private set; }
         public AudioClip TrampolineBoingClip { get; private set; }
@@ -21,6 +20,8 @@ namespace FlameAndBlame.Juice
         public AudioClip CatMeowClip { get; private set; }
         public AudioClip RescueSavedClip { get; private set; }
         public AudioClip RagdollThudClip { get; private set; }
+        public AudioClip AxeSwingClip { get; private set; }
+        public AudioClip AxeChopClip { get; private set; }
 
         public void Initialize()
         {
@@ -28,7 +29,6 @@ namespace FlameAndBlame.Juice
             FireLoopClip = CreateFireLoop();
             SteamClip = CreateSteamClip();
             PropImpactClip = CreatePropImpactClip();
-            TeammateYellClip = CreateTeammateYellClip();
             ExplosionClip = CreateExplosionClip();
             VictoryChimeClip = CreateVictoryChimeClip();
             TrampolineBoingClip = CreateTrampolineBoingClip();
@@ -37,6 +37,8 @@ namespace FlameAndBlame.Juice
             CatMeowClip = CreateCatMeowClip();
             RescueSavedClip = CreateRescueSavedClip();
             RagdollThudClip = CreateRagdollThudClip();
+            AxeSwingClip = CreateAxeSwingClip();
+            AxeChopClip = CreateAxeChopClip();
         }
 
         public void Dispose()
@@ -45,7 +47,6 @@ namespace FlameAndBlame.Juice
             DestroyClip(FireLoopClip);
             DestroyClip(SteamClip);
             DestroyClip(PropImpactClip);
-            DestroyClip(TeammateYellClip);
             DestroyClip(ExplosionClip);
             DestroyClip(VictoryChimeClip);
             DestroyClip(TrampolineBoingClip);
@@ -54,6 +55,8 @@ namespace FlameAndBlame.Juice
             DestroyClip(CatMeowClip);
             DestroyClip(RescueSavedClip);
             DestroyClip(RagdollThudClip);
+            DestroyClip(AxeSwingClip);
+            DestroyClip(AxeChopClip);
         }
 
         private static void DestroyClip(AudioClip clip)
@@ -367,6 +370,36 @@ namespace FlameAndBlame.Juice
             }
 
             return BuildClip("Proc_RagdollThud", data);
+        }
+
+        private static AudioClip CreateAxeSwingClip()
+        {
+            int samples = Mathf.RoundToInt(SampleRate * 0.16f);
+            float[] data = new float[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float env = Mathf.Sin(t * Mathf.PI);
+                float noise = (UnityEngine.Random.value * 2f - 1f) * 0.35f;
+                float whoosh = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(260f, 110f, t) * (i / (float)SampleRate)) * 0.25f;
+                data[i] = (noise + whoosh) * env;
+            }
+            return BuildClip("Proc_AxeSwing", data);
+        }
+
+        private static AudioClip CreateAxeChopClip()
+        {
+            int samples = Mathf.RoundToInt(SampleRate * 0.14f);
+            float[] data = new float[samples];
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)samples;
+                float env = Mathf.Exp(-t * 22f);
+                float thump = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(190f, 65f, t) * (i / (float)SampleRate));
+                float crack = (UnityEngine.Random.value * 2f - 1f) * 0.55f * Mathf.Exp(-t * 35f);
+                data[i] = (thump * 0.7f + crack) * env;
+            }
+            return BuildClip("Proc_AxeChop", data);
         }
 
         private static AudioClip BuildClip(string clipName, float[] samples)

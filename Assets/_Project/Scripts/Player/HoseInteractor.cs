@@ -52,6 +52,12 @@ namespace FlameAndBlame.Player
 
             _heldNozzle = nozzle;
             nozzle.AttachToHolder(this, holdPivot, cameraTransform);
+
+            PlayerToolSwitcher switcher = GetComponent<PlayerToolSwitcher>();
+            if (switcher != null && switcher.ActiveSlot != 0)
+            {
+                switcher.EquipSlot(0);
+            }
         }
 
         public void ForceDetachNozzle(Vector3 throwVelocity, bool keepSpraying)

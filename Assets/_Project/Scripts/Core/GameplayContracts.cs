@@ -38,6 +38,11 @@ namespace FlameAndBlame.Core
         void OnWaterHit(in WaterHitInfo hitInfo);
     }
 
+    public interface IChoppable
+    {
+        void OnAxeChop(Vector3 hitPoint, Vector3 hitDirection, float damage, GameObject attacker);
+    }
+
     public interface IKnockbackReceiver
     {
         void ApplyImpulse(Vector3 impulse, Vector3 worldHitPoint, GameObject source = null);
@@ -62,6 +67,8 @@ namespace FlameAndBlame.Core
         event Action OnDropHosePressed;
         event Action OnRestartPressed;
         event Action OnToggleCursorPressed;
+        event Action OnSelectHosePressed;
+        event Action OnSelectAxePressed;
     }
 
     public interface IGameLoopService
@@ -71,6 +78,41 @@ namespace FlameAndBlame.Core
         void RestartScene();
         void ToggleCursorLock();
         void SetCursorLocked(bool locked);
+    }
+
+    public enum BlameCategory
+    {
+        Property,
+        Appliance,
+        Explosion,
+        Structural,
+        Barricade,
+        RescueChaos,
+        StyleBonus
+    }
+
+    public readonly struct BlameIncident
+    {
+        public readonly BlameCategory Category;
+        public readonly string Description;
+        public readonly int CostDollars;
+        public readonly int Count;
+
+        public BlameIncident(BlameCategory category, string description, int costDollars, int count = 1)
+        {
+            Category = category;
+            Description = description;
+            CostDollars = costDollars;
+            Count = count;
+        }
+    }
+
+    public interface IBlameTrackerService
+    {
+        int TotalDamageDollars { get; }
+        IReadOnlyList<BlameIncident> RecentIncidents { get; }
+        void RecordIncident(BlameCategory category, string description, int dollars, Vector3 worldPos);
+        void BuildAggregatedReceipt(List<BlameIncident> output);
     }
 
     public interface IDamageService

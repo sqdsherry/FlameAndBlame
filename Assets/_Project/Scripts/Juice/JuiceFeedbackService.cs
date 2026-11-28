@@ -59,7 +59,6 @@ namespace FlameAndBlame.Juice
             _signalBus.Subscribe<WaterSprayTickSignal>(HandleWaterSprayTick);
             _signalBus.Subscribe<PlayerSlamSignal>(HandlePlayerSlam);
             _signalBus.Subscribe<PropImpactSignal>(HandlePropImpact);
-            _signalBus.Subscribe<TeammateKnockedBackSignal>(HandleTeammateKnockedBack);
             _signalBus.Subscribe<GasExplosionSignal>(HandleGasExplosion);
             _signalBus.Subscribe<FireExtinguishedOneSignal>(HandleFireExtinguishedOne);
             _signalBus.Subscribe<AllFiresExtinguishedSignal>(HandleAllFiresExtinguished);
@@ -69,6 +68,7 @@ namespace FlameAndBlame.Juice
             _signalBus.Subscribe<PlayerLandedSignal>(HandlePlayerLanded);
             _signalBus.Subscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
             _signalBus.Subscribe<FloorBreachedSignal>(HandleFloorBreached);
+            _signalBus.Subscribe<AxeSwungSignal>(HandleAxeSwung);
         }
 
         public void Dispose()
@@ -76,7 +76,6 @@ namespace FlameAndBlame.Juice
             _signalBus.TryUnsubscribe<WaterSprayTickSignal>(HandleWaterSprayTick);
             _signalBus.TryUnsubscribe<PlayerSlamSignal>(HandlePlayerSlam);
             _signalBus.TryUnsubscribe<PropImpactSignal>(HandlePropImpact);
-            _signalBus.TryUnsubscribe<TeammateKnockedBackSignal>(HandleTeammateKnockedBack);
             _signalBus.TryUnsubscribe<GasExplosionSignal>(HandleGasExplosion);
             _signalBus.TryUnsubscribe<FireExtinguishedOneSignal>(HandleFireExtinguishedOne);
             _signalBus.TryUnsubscribe<AllFiresExtinguishedSignal>(HandleAllFiresExtinguished);
@@ -86,6 +85,7 @@ namespace FlameAndBlame.Juice
             _signalBus.TryUnsubscribe<PlayerLandedSignal>(HandlePlayerLanded);
             _signalBus.TryUnsubscribe<TrampolineBounceSignal>(HandleTrampolineBounce);
             _signalBus.TryUnsubscribe<FloorBreachedSignal>(HandleFloorBreached);
+            _signalBus.TryUnsubscribe<AxeSwungSignal>(HandleAxeSwung);
 
             if (_audioRoot != null)
             {
@@ -143,12 +143,19 @@ namespace FlameAndBlame.Juice
             PlayWorldClip(_soundBank.PropImpactClip, signal.WorldPos, vol, pitch);
         }
 
-        private void HandleTeammateKnockedBack(TeammateKnockedBackSignal signal)
+        private void HandleAxeSwung(AxeSwungSignal signal)
         {
-            PlayWorldClip(_soundBank.TeammateYellClip, signal.WorldPos, 0.9f, UnityEngine.Random.Range(0.92f, 1.12f));
-            if (_cameraJuice != null)
+            if (signal.HitSomething)
             {
-                _cameraJuice.AddTrauma(0.18f);
+                PlayWorldClip(_soundBank.AxeChopClip, signal.HitPoint, 0.9f, UnityEngine.Random.Range(0.92f, 1.12f));
+                if (_cameraJuice != null)
+                {
+                    _cameraJuice.AddTrauma(signal.HitWood ? 0.24f : 0.16f);
+                }
+            }
+            else
+            {
+                PlayWorldClip(_soundBank.AxeSwingClip, signal.HitPoint, 0.65f, UnityEngine.Random.Range(0.95f, 1.08f));
             }
         }
 

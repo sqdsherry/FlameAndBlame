@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
 using FlameAndBlame.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -27,14 +29,21 @@ namespace FlameAndBlame.UI
         [SerializeField] private Image pressureFillImage;
         [SerializeField] private GameObject victoryBannerRoot;
         [SerializeField] private Text victorySummaryText;
+        [SerializeField] private Text activeToolText;
+        [SerializeField] private Text[] blameToastTexts = Array.Empty<Text>();
         [SerializeField] private RescueBracketItem[] rescueBrackets = Array.Empty<RescueBracketItem>();
 
         private SignalBus _signalBus;
         private IFireRegistry _fireRegistry;
         private IRescueRegistry _rescueRegistry;
         private IDamageService _damageService;
+        private IBlameTrackerService _blameService;
         private RescueConfig _rescueConfig;
         private Canvas _canvas;
+
+        private readonly float[] _toastTimers = new float[4];
+        private readonly List<BlameIncident> _receiptBuffer = new List<BlameIncident>(32);
+        private readonly StringBuilder _receiptSb = new StringBuilder(512);
 
         private float _damagePopTimer;
         private int _lastTotalDollars;
@@ -49,13 +58,15 @@ namespace FlameAndBlame.UI
             IFireRegistry fireRegistry,
             IRescueRegistry rescueRegistry,
             IDamageService damageService,
-            [InjectOptional] RescueConfig rescueConfig)
+            [InjectOptional] RescueConfig rescueConfig,
+            [InjectOptional] IBlameTrackerService blameService = null)
         {
             _signalBus = signalBus;
             _fireRegistry = fireRegistry;
             _rescueRegistry = rescueRegistry;
             _damageService = damageService;
             _rescueConfig = rescueConfig;
+            _blameService = blameService;
         }
 
         private void Awake()
@@ -83,6 +94,8 @@ namespace FlameAndBlame.UI
                 _signalBus.Subscribe<WaterSprayTickSignal>(HandleWaterSprayTick);
                 _signalBus.Subscribe<InteractionPromptSignal>(HandleInteractionPrompt);
                 _signalBus.Subscribe<AllObjectivesCompletedSignal>(HandleAllObjectivesCompleted);
+                _signalBus.Subscribe<ToolEquippedSignal>(HandleToolEquipped);
+                _signalBus.Subscribe<BlameIncidentRecordedSignal>(HandleBlameIncidentRecorded);
             }
 
             if (_fireRegistry != null)
@@ -107,7 +120,7 @@ namespace FlameAndBlame.UI
 
             if (controlsHintText != null)
             {
-                controlsHintText.text = "[LMB] Spray (Recoil!)  |  [Space] Jet-Jump  |  [E] Carry / Throw / Grab  |  [G] Drop Hose  |  [R] Restart  |  [Esc] Cursor";
+                controlsHintText.text = "[1] Hose  [2] Axe  |  [LMB] Spray / Chop  |  [Space] Jet-Jump  |  [E] Carry / Throw / Grab  |  [G] Drop Hose  |  [R] Restart  |  [Esc] Cursor";
             }
         }
 
@@ -121,6 +134,8 @@ namespace FlameAndBlame.UI
                 _signalBus.TryUnsubscribe<WaterSprayTickSignal>(HandleWaterSprayTick);
                 _signalBus.TryUnsubscribe<InteractionPromptSignal>(HandleInteractionPrompt);
                 _signalBus.TryUnsubscribe<AllObjectivesCompletedSignal>(HandleAllObjectivesCompleted);
+                _signalBus.TryUnsubscribe<ToolEquippedSignal>(HandleToolEquipped);
+                _signalBus.TryUnsubscribe<BlameIncidentRecordedSignal>(HandleBlameIncidentRecorded);
             }
         }
 
@@ -138,6 +153,22 @@ namespace FlameAndBlame.UI
                 bool flash = Mathf.PingPong(Time.time * 10f, 1f) > 0.5f;
                 pressureLabelText.text = "OVERPRESSURE!";
                 pressureLabelText.color = flash ? new Color(1f, 0.25f, 0.2f) : Color.white;
+            }
+
+            if (blameToastTexts != null)
+            {
+                int count = Mathf.Min(blameToastTexts.Length, _toastTimers.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (_toastTimers[i] > 0f)
+                    {
+                        _toastTimers[i] -= Time.deltaTime;
+                        if (_toastTimers[i] <= 0f && blameToastTexts[i] != null)
+                        {
+                            blameToastTexts[i].text = string.Empty;
+                        }
+                    }
+                }
             }
         }
 
@@ -245,6 +276,54 @@ namespace FlameAndBlame.UI
             rescueBrackets = brackets ?? Array.Empty<RescueBracketItem>();
         }
 
+        public void SetBlameHudReferences(Text toolText, Text[] toasts)
+        {
+            activeToolText = toolText;
+            blameToastTexts = toasts ?? Array.Empty<Text>();
+        }
+
+        private void HandleToolEquipped(ToolEquippedSignal signal)
+        {
+            if (activeToolText != null)
+            {
+                activeToolText.text = $"TOOL [{signal.ToolSlot + 1}]: {signal.ToolName.ToUpperInvariant()}";
+            }
+        }
+
+        private void HandleBlameIncidentRecorded(BlameIncidentRecordedSignal signal)
+        {
+            if (blameToastTexts == null || blameToastTexts.Length == 0)
+            {
+                return;
+            }
+
+            // Shift existing toasts down
+            for (int i = Mathf.Min(blameToastTexts.Length, _toastTimers.Length) - 1; i > 0; i--)
+            {
+                if (blameToastTexts[i] != null && blameToastTexts[i - 1] != null)
+                {
+                    blameToastTexts[i].text = blameToastTexts[i - 1].text;
+                    blameToastTexts[i].color = blameToastTexts[i - 1].color;
+                }
+                _toastTimers[i] = _toastTimers[i - 1];
+            }
+
+            if (blameToastTexts[0] != null)
+            {
+                if (signal.Category == BlameCategory.StyleBonus)
+                {
+                    blameToastTexts[0].text = $"STYLE! {signal.Description}";
+                    blameToastTexts[0].color = new Color(0.35f, 0.95f, 1f, 1f);
+                }
+                else
+                {
+                    blameToastTexts[0].text = $"+${signal.DeltaDollars:N0} {signal.Description}";
+                    blameToastTexts[0].color = new Color(1f, 0.48f, 0.32f, 1f);
+                }
+                _toastTimers[0] = 3.0f;
+            }
+        }
+
         private void HandleFireCountChanged(FireCountChangedSignal signal)
         {
             UpdateFiresText(signal.Remaining, signal.Total);
@@ -294,10 +373,38 @@ namespace FlameAndBlame.UI
 
         private void RefreshVictorySummary()
         {
-            if (victorySummaryText != null)
+            if (victorySummaryText == null)
             {
-                victorySummaryText.text = $"SHIFT COMPLETE! ({_lastRescuedCount}/{_lastRescueTotal} Rescued)\nCollateral Damage: ${_lastTotalDollars:N0}\nPress [R] to Cause More Chaos";
+                return;
             }
+
+            _receiptSb.Clear();
+            _receiptSb.AppendLine($"SHIFT COMPLETE! ({_lastRescuedCount}/{_lastRescueTotal} Rescued)");
+            _receiptSb.AppendLine("=== OFFICIAL BLAME RECEIPT ===");
+
+            if (_blameService != null)
+            {
+                _blameService.BuildAggregatedReceipt(_receiptBuffer);
+                int maxLines = Mathf.Min(_receiptBuffer.Count, 8);
+                for (int i = 0; i < maxLines; i++)
+                {
+                    BlameIncident inc = _receiptBuffer[i];
+                    string countStr = inc.Count > 1 ? $" x{inc.Count}" : string.Empty;
+                    string costStr = inc.CostDollars > 0 ? $"${inc.CostDollars:N0}" : "STYLE!";
+                    _receiptSb.AppendLine($"- {inc.Description}{countStr}: {costStr}");
+                }
+            }
+
+            _receiptSb.AppendLine($"TOTAL BLAME: ${_lastTotalDollars:N0}");
+            string verdict = _lastTotalDollars >= 2500
+                ? "Verdict: Certified Demolition Squad!"
+                : _lastTotalDollars >= 800
+                    ? "Verdict: Mostly Heroic (Minor Lawsuits Pending)"
+                    : "Verdict: Suspiciously Careful Firefighter";
+            _receiptSb.AppendLine(verdict);
+            _receiptSb.Append("Press [R] to Cause More Chaos");
+
+            victorySummaryText.text = _receiptSb.ToString();
         }
 
         private void UpdateFiresText(int remaining, int total)

@@ -25,12 +25,15 @@ namespace FlameAndBlame.Rescue
         private IRescueRegistry _rescueRegistry;
         private RescueConfig _config;
         private SignalBus _signalBus;
+        private IBlameTrackerService _blameService;
+        private AxeConfig _axeConfig;
         private Collider _rootCollider;
 
         private float _idlePhase;
         private float _canInteractAtTime;
         private float _lastHitSignalTime = -10f;
         private float _lastContinuousImpulseTime = -10f;
+        private float _lastStyleBonusTime = -10f;
         private float _settledTimer;
 
         public RescueState State { get; private set; } = RescueState.Waiting;
@@ -67,11 +70,18 @@ namespace FlameAndBlame.Rescue
         public string PromptText => $"Press [E] to Carry {displayName} ({MassKg:0.#} kg)";
 
         [Inject]
-        public void Construct(IRescueRegistry rescueRegistry, RescueConfig config, SignalBus signalBus)
+        public void Construct(
+            IRescueRegistry rescueRegistry,
+            RescueConfig config,
+            SignalBus signalBus,
+            [InjectOptional] IBlameTrackerService blameService = null,
+            [InjectOptional] AxeConfig axeConfig = null)
         {
             _rescueRegistry = rescueRegistry;
             _config = config;
             _signalBus = signalBus;
+            _blameService = blameService;
+            _axeConfig = axeConfig;
         }
 
         private void Awake()
@@ -356,10 +366,14 @@ namespace FlameAndBlame.Rescue
             ragdollRig.ClampAllPartVelocities();
 
             Vector3 torsoPos = ragdollRig.TorsoWorldPosition;
-            if (!IsFiniteVector(torsoPos) || torsoPos.y < -12f)
+            if (!IsFiniteVector(torsoPos) ||
+                torsoPos.y < -5f ||
+                Mathf.Abs(torsoPos.x) > 16f ||
+                torsoPos.z < -21f ||
+                torsoPos.z > 12f)
             {
                 ragdollRig.SetRagdollActive(false, Vector3.zero);
-                transform.position = new Vector3(0f, 1.0f, -10.0f);
+                transform.position = new Vector3(0f, 1.2f, -9.0f);
                 EnterRagdollTumbling(Vector3.zero);
                 return;
             }
@@ -379,6 +393,37 @@ namespace FlameAndBlame.Rescue
             {
                 _settledTimer = 0f;
             }
+        }
+
+        public void ApplyAxeBonk(Vector3 impulse, Vector3 hitPoint)
+        {
+            if (IsRescued || IsCarried)
+            {
+                return;
+            }
+
+            ApplyImpulse(impulse, hitPoint, gameObject);
+            int bonkCost = _axeConfig != null ? _axeConfig.axeBonkBlameDollars : 450;
+            _blameService?.RecordIncident(
+                BlameCategory.RescueChaos,
+                $"Bonked {displayName} with Fire Axe",
+                bonkCost,
+                hitPoint);
+        }
+
+        public void RecordStyleBonus(Vector3 worldPos)
+        {
+            if (Time.time - _lastStyleBonusTime < 2.5f)
+            {
+                return;
+            }
+
+            _lastStyleBonusTime = Time.time;
+            _blameService?.RecordIncident(
+                BlameCategory.StyleBonus,
+                $"Launched {displayName} for Style!",
+                0,
+                worldPos);
         }
 
         private void EnterRagdollTumbling(Vector3 inheritVelocity)
