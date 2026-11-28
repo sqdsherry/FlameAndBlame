@@ -515,12 +515,12 @@ namespace FlameAndBlame.Editor
 
             // 4. Exterior / Partitioned North Wall (Z = 9.75) with wide passages (>= 2.0m) into North Wing
             // 1F: open passage at X = -7.0..-4.8 (Kitchen->North) and X = 5.2..7.2 (Boiler door)
-            CreateStaticBox(root.transform, "Wall_North_1F_W", new Vector3(-8.4f, 2.0f, 9.75f), new Vector3(2.8f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_W", new Vector3(-9.5f, 2.0f, 9.75f), new Vector3(5.0f, 4.0f, 0.45f), p.Wall);
             CreateStaticBox(root.transform, "Wall_North_1F_Mid", new Vector3(0.2f, 2.0f, 9.75f), new Vector3(10.0f, 4.0f, 0.45f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_North_1F_E", new Vector3(9.5f, 2.0f, 9.75f), new Vector3(4.5f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_E", new Vector3(10.6f, 2.0f, 9.75f), new Vector3(6.8f, 4.0f, 0.45f), p.Wall);
             // 2F: Study doorway at X = -2.2..-0.2 (BurnableDoor_Study)
-            CreateStaticBox(root.transform, "Wall_North_2F_W", new Vector3(-6.0f, 6.0f, 9.75f), new Vector3(7.5f, 4.0f, 0.45f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_North_2F_E", new Vector3(5.8f, 6.0f, 9.75f), new Vector3(12.0f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_2F_W", new Vector3(-7.1f, 6.0f, 9.75f), new Vector3(9.8f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_2F_E", new Vector3(6.9f, 6.0f, 9.75f), new Vector3(14.2f, 4.0f, 0.45f), p.Wall);
 
             // West Main Wall (X = -9.5): F1 open arch into WestBay (Z = 1.5..5.0), F2 open window onto WestTerrace (Z = 1.8..4.8)
             CreateStaticBox(root.transform, "Wall_West_F1_S", new Vector3(-9.5f, 2.0f, -1.75f), new Vector3(0.45f, 4.0f, 6.5f), p.Wall);
@@ -1623,11 +1623,12 @@ namespace FlameAndBlame.Editor
             GameObject furniture = new GameObject("RoomFurniture");
             CreateBlameProp(furniture.transform, "Kitchen_Fridge", new Vector3(-7.6f, 1.05f, 6.8f), new Vector3(1.0f, 2.1f, 0.95f), 55f, BlameCategory.Appliance, "Kitchen Fridge", 420, p.Metal);
             CreateBlameProp(furniture.transform, "Kitchen_Island", new Vector3(-6.4f, 0.55f, 4.2f), new Vector3(1.8f, 1.1f, 1.0f), 45f, BlameCategory.Property, "Kitchen Island", 380, p.BreakableWood);
-            CreateBlameProp(furniture.transform, "LivingRoom_TV", new Vector3(-7.5f, 0.85f, -3.2f), new Vector3(0.35f, 0.9f, 1.6f), 25f, BlameCategory.Appliance, "Living Room TV", 650, p.VisorDark);
+            CreateBlameProp(furniture.transform, "LivingRoom_TV", new Vector3(-7.5f, 0.45f, -3.2f), new Vector3(0.35f, 0.9f, 1.6f), 25f, BlameCategory.Appliance, "Living Room TV", 650, p.VisorDark);
             CreateBlameProp(furniture.transform, "LivingRoom_Bookcase", new Vector3(-6.2f, 1.0f, -4.1f), new Vector3(1.6f, 2.0f, 0.45f), 38f, BlameCategory.Property, "Living Room Bookcase", 310, p.BreakableWood);
             CreateBlameProp(furniture.transform, "Boiler_HeaterTank", new Vector3(11.5f, 1.1f, 14.2f), new Vector3(1.2f, 2.2f, 1.2f), 75f, BlameCategory.Appliance, "Boiler Tank", 920, p.Metal);
-            CreateBlameProp(furniture.transform, "MasterBedroom_Bed", new Vector3(8.5f, 4.45f, 6.5f), new Vector3(2.2f, 0.85f, 2.0f), 50f, BlameCategory.Property, "Master Bed", 540, p.AdultCoat);
-            CreateBlameProp(furniture.transform, "Study_Monitor", new Vector3(2.5f, 4.95f, 15.2f), new Vector3(0.25f, 0.55f, 0.85f), 12f, BlameCategory.Appliance, "Study Monitor", 380, p.VisorDark);
+            CreateBlameProp(furniture.transform, "MasterBedroom_Bed", new Vector3(8.5f, 4.425f, 6.5f), new Vector3(2.2f, 0.85f, 2.0f), 50f, BlameCategory.Property, "Master Bed", 540, p.AdultCoat);
+            CreateStaticBox(furniture.transform, "Desk_Study", new Vector3(2.5f, 4.41f, 15.2f), new Vector3(1.4f, 0.82f, 1.2f), p.BreakableWood);
+            CreateBlameProp(furniture.transform, "Study_Monitor", new Vector3(2.5f, 5.10f, 15.2f), new Vector3(0.25f, 0.55f, 0.85f), 12f, BlameCategory.Appliance, "Study Monitor", 380, p.VisorDark);
             CreateBlameProp(furniture.transform, "Kids_ToyShelf", new Vector3(-7.4f, 4.85f, 6.5f), new Vector3(0.6f, 1.5f, 1.4f), 32f, BlameCategory.Property, "Kids Toy Shelf", 240, p.BreakableWood);
         }
 

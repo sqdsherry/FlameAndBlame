@@ -98,8 +98,8 @@ namespace FlameAndBlame.Tests
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             FireNode targetFire = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
-                .FirstOrDefault(f => f.Position.y < 1.5f && f.Position.x > 2.0f && f.Position.x < 6.0f)
-                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First();
+                .FirstOrDefault(f => f.IsBurning && f.Position.y < 1.5f)
+                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First(f => f.IsBurning);
 
             motor.GetComponent<CharacterController>().enabled = false;
             Vector3 playerPos = targetFire.Position - Vector3.forward * 2.5f + Vector3.up * 0.9f;
@@ -126,6 +126,7 @@ namespace FlameAndBlame.Tests
             InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, false));
             InputSystem.Update();
 
+            Assert.IsTrue(sawRecoil, "Spraying water should apply recoil to FirstPersonMotor");
             Assert.Greater(nozzle.CurrentPressure, 0f, "Spraying should build pressure");
             Assert.IsTrue(targetFire.IsExtinguished, "Direct water stream should extinguish FireNode");
             Assert.AreEqual(6, fireRegistry.ActiveFireCount);
@@ -700,6 +701,29 @@ namespace FlameAndBlame.Tests
             Assert.AreEqual(Fire.FireNodeState.Extinguished, burning.State, "Extinguished fire must ignore heat during immunity window");
 
             Assert.LessOrEqual(fireRegistry.ActiveFireCount, fireConfig.maxActiveFires, "Active fires must respect maxActiveFires cap");
+
+            // Ignite dormant sockets until we reach maxActiveFires, then verify next dormant socket cannot ignite
+            Fire.FireNode[] allNodes = Object.FindObjectsByType<Fire.FireNode>(FindObjectsSortMode.None);
+            foreach (Fire.FireNode node in allNodes)
+            {
+                if (fireRegistry.ActiveFireCount >= fireConfig.maxActiveFires)
+                {
+                    break;
+                }
+                if (node.State == Fire.FireNodeState.Dormant)
+                {
+                    node.ApplyHeat(2.0f, node.transform.position + Vector3.right);
+                }
+            }
+            yield return null;
+
+            Fire.FireNode extraDormant = allNodes.FirstOrDefault(n => n.State == Fire.FireNodeState.Dormant || n.State == Fire.FireNodeState.HeatingUp);
+            if (extraDormant != null && fireRegistry.ActiveFireCount >= fireConfig.maxActiveFires)
+            {
+                extraDormant.ApplyHeat(2.0f, extraDormant.transform.position + Vector3.right);
+                yield return null;
+                Assert.AreNotEqual(Fire.FireNodeState.Burning, extraDormant.State, "Socket must NOT ignite when maxActiveFires cap is reached");
+            }
         }
 
         [UnityTest]
