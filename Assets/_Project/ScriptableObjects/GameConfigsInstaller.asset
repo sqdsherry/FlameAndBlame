@@ -15,7 +15,7 @@ MonoBehaviour:
   playerMovementConfig: {fileID: 11400000, guid: 6eb59c47102b6a847a40bd85b2ae09d8, type: 2}
   hydrantConfig: {fileID: 11400000, guid: 8d90c7cb6c7a8c7479d4d7f98aa34c0b, type: 2}
   fireConfig: {fileID: 11400000, guid: 27829b111c95591478bd123d0ea93649, type: 2}
-  teammateConfig: {fileID: 11400000, guid: d137713622e94614196b9835838d2b0e, type: 2}
+  axeConfig: {fileID: 11400000, guid: 5f2ccef8c6549d642899f1e90ccf5d45, type: 2}
   juiceConfig: {fileID: 11400000, guid: 01df950df6e1312449095973b282165d, type: 2}
   rescueConfig: {fileID: 11400000, guid: 19212d26e84400d4ab9e7c327b92e5da, type: 2}
   inputActions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

@@ -70,16 +70,6 @@ namespace FlameAndBlame.Core
         }
     }
 
-    public readonly struct TeammateKnockedBackSignal
-    {
-        public readonly Vector3 WorldPos;
-
-        public TeammateKnockedBackSignal(Vector3 worldPos)
-        {
-            WorldPos = worldPos;
-        }
-    }
-
     public readonly struct GasExplosionSignal
     {
         public readonly Vector3 WorldPos;
@@ -192,5 +182,54 @@ namespace FlameAndBlame.Core
 
     public readonly struct AllObjectivesCompletedSignal
     {
+    }
+
+    public readonly struct BlameIncidentRecordedSignal
+    {
+        public readonly BlameCategory Category;
+        public readonly string Description;
+        public readonly int DeltaDollars;
+        public readonly int TotalDollars;
+        public readonly Vector3 WorldPos;
+
+        public BlameIncidentRecordedSignal(
+            BlameCategory category,
+            string description,
+            int deltaDollars,
+            int totalDollars,
+            Vector3 worldPos)
+        {
+            Category = category;
+            Description = description;
+            DeltaDollars = deltaDollars;
+            TotalDollars = totalDollars;
+            WorldPos = worldPos;
+        }
+    }
+
+    public readonly struct ToolEquippedSignal
+    {
+        public readonly int ToolSlot;
+        public readonly string ToolName;
+
+        public ToolEquippedSignal(int toolSlot, string toolName)
+        {
+            ToolSlot = toolSlot;
+            ToolName = toolName;
+        }
+    }
+
+    public readonly struct AxeSwungSignal
+    {
+        public readonly bool HitSomething;
+        public readonly Vector3 HitPoint;
+        public readonly bool HitWood;
+
+        public AxeSwungSignal(bool hitSomething, Vector3 hitPoint, bool hitWood)
+        {
+            HitSomething = hitSomething;
+            HitPoint = hitPoint;
+            HitWood = hitWood;
+        }
     }
 }

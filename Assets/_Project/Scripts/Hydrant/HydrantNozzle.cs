@@ -22,6 +22,7 @@ namespace FlameAndBlame.Hydrant
 
         private Rigidbody _rb;
         private Collider _collider;
+        private MeshRenderer[] _cachedRenderers;
         private IInputReader _inputReader;
         private HydrantConfig _config;
 
@@ -34,6 +35,7 @@ namespace FlameAndBlame.Hydrant
 
         public NozzleState State { get; private set; } = NozzleState.DroppedRogue;
         public float CurrentPressure { get; private set; }
+        public bool IsStowed { get; private set; }
         public Transform MuzzlePoint => muzzlePoint;
         public Transform HoseAttachAnchor => hoseAttachAnchor != null ? hoseAttachAnchor : transform;
 
@@ -52,6 +54,7 @@ namespace FlameAndBlame.Hydrant
         {
             _rb = GetComponent<Rigidbody>();
             _collider = GetComponent<Collider>();
+            _cachedRenderers = GetComponentsInChildren<MeshRenderer>(true);
 
             if (waterEmitter == null)
             {
@@ -92,6 +95,8 @@ namespace FlameAndBlame.Hydrant
             }
 
             State = NozzleState.Held;
+            IsStowed = false;
+            SetVisualsVisible(true);
             _holder = holder;
             _aimCamera = aimCamera;
             _playerMotor = holder.GetComponentInParent<FirstPersonMotor>();
@@ -120,6 +125,8 @@ namespace FlameAndBlame.Hydrant
 
         public void DropFromHands(Vector3 throwVelocity, bool keepSpraying)
         {
+            IsStowed = false;
+            SetVisualsVisible(true);
             State = NozzleState.DroppedRogue;
             _canGrabAtTime = Time.time + 0.2f;
 
@@ -163,6 +170,14 @@ namespace FlameAndBlame.Hydrant
 
             if (State == NozzleState.Held)
             {
+                if (IsStowed)
+                {
+                    CurrentPressure = Mathf.MoveTowards(CurrentPressure, 0f, _config.pressureCoolSpeed * Time.fixedDeltaTime);
+                    GameObject stowedOwner = _holder != null ? _holder.gameObject : null;
+                    waterEmitter.SetSprayState(false, CurrentPressure, _aimCamera, stowedOwner);
+                    return;
+                }
+
                 bool spraying = _inputReader != null && _inputReader.IsAttackHeld;
                 if (spraying)
                 {
@@ -187,6 +202,18 @@ namespace FlameAndBlame.Hydrant
             }
             else
             {
+            if (State == NozzleState.DroppedRogue && _rb != null)
+            {
+                Vector3 pos = transform.position;
+                if (!float.IsFinite(pos.x) || !float.IsFinite(pos.y) || !float.IsFinite(pos.z) ||
+                    pos.y < -5f || Mathf.Abs(pos.x) > 16f || pos.z < -21f || pos.z > 12f)
+                {
+                    _rb.position = new Vector3(-3.2f, 1.2f, -11.5f);
+                    _rb.linearVelocity = Vector3.zero;
+                    _rb.angularVelocity = Vector3.zero;
+                }
+            }
+
                 bool rogueSpraying = rogueThruster != null && rogueThruster.IsActive;
                 if (!rogueSpraying)
                 {
@@ -198,6 +225,40 @@ namespace FlameAndBlame.Hydrant
                 }
 
                 waterEmitter.SetSprayState(rogueSpraying, CurrentPressure, null, gameObject);
+            }
+        }
+
+        public void SetStowed(bool stowed)
+        {
+            if (State != NozzleState.Held)
+            {
+                IsStowed = false;
+                return;
+            }
+
+            IsStowed = stowed;
+            SetVisualsVisible(!stowed);
+
+            if (stowed && waterEmitter != null)
+            {
+                GameObject ownerObj = _holder != null ? _holder.gameObject : null;
+                waterEmitter.SetSprayState(false, CurrentPressure, _aimCamera, ownerObj);
+            }
+        }
+
+        private void SetVisualsVisible(bool visible)
+        {
+            if (_cachedRenderers == null)
+            {
+                _cachedRenderers = GetComponentsInChildren<MeshRenderer>(true);
+            }
+
+            for (int i = 0; i < _cachedRenderers.Length; i++)
+            {
+                if (_cachedRenderers[i] != null)
+                {
+                    _cachedRenderers[i].enabled = visible;
+                }
             }
         }
 

@@ -10,7 +10,7 @@ namespace FlameAndBlame.Core
         public PlayerMovementConfig playerMovementConfig;
         public HydrantConfig hydrantConfig;
         public FireConfig fireConfig;
-        public TeammateConfig teammateConfig;
+        public AxeConfig axeConfig;
         public JuiceConfig juiceConfig;
         public RescueConfig rescueConfig;
         public InputActionAsset inputActions;
@@ -20,7 +20,7 @@ namespace FlameAndBlame.Core
             if (playerMovementConfig == null) Debug.LogError("[GameConfigsInstaller] playerMovementConfig is null!");
             if (hydrantConfig == null) Debug.LogError("[GameConfigsInstaller] hydrantConfig is null!");
             if (fireConfig == null) Debug.LogError("[GameConfigsInstaller] fireConfig is null!");
-            if (teammateConfig == null) Debug.LogError("[GameConfigsInstaller] teammateConfig is null!");
+            if (axeConfig == null) Debug.LogError("[GameConfigsInstaller] axeConfig is null!");
             if (juiceConfig == null) Debug.LogError("[GameConfigsInstaller] juiceConfig is null!");
             if (rescueConfig == null) Debug.LogError("[GameConfigsInstaller] rescueConfig is null!");
             if (inputActions == null) Debug.LogError("[GameConfigsInstaller] inputActions is null!");
@@ -28,7 +28,7 @@ namespace FlameAndBlame.Core
             Container.BindInstance(playerMovementConfig).IfNotBound();
             Container.BindInstance(hydrantConfig).IfNotBound();
             Container.BindInstance(fireConfig).IfNotBound();
-            Container.BindInstance(teammateConfig).IfNotBound();
+            Container.BindInstance(axeConfig).IfNotBound();
             Container.BindInstance(juiceConfig).IfNotBound();
             Container.BindInstance(rescueConfig).IfNotBound();
             if (inputActions != null)

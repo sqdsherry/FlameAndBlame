@@ -10,17 +10,32 @@ namespace FlameAndBlame.Props
         [SerializeField] private int maxDamageValue = 350;
         [SerializeField] private float impactThreshold = 2.8f;
         [SerializeField] private float damagePerUnitSpeed = 28f;
+        [SerializeField] private BlameCategory blameCategory = BlameCategory.Property;
+        [SerializeField] private string blameLabel = "Wrecked Furniture";
 
         private IDamageService _damageService;
+        private IBlameTrackerService _blameService;
         private SignalBus _signalBus;
         private int _remainingDamage;
         private float _lastReportTime = -10f;
 
         [Inject]
-        public void Construct(IDamageService damageService, SignalBus signalBus)
+        public void Construct(
+            IDamageService damageService,
+            SignalBus signalBus,
+            [InjectOptional] IBlameTrackerService blameService = null)
         {
             _damageService = damageService;
             _signalBus = signalBus;
+            _blameService = blameService;
+        }
+
+        public void ConfigureBlame(BlameCategory category, string label, int maxValue)
+        {
+            blameCategory = category;
+            blameLabel = string.IsNullOrEmpty(label) ? "Wrecked Furniture" : label;
+            maxDamageValue = Mathf.Max(0, maxValue);
+            _remainingDamage = maxDamageValue;
         }
 
         private void Awake()
@@ -53,7 +68,14 @@ namespace FlameAndBlame.Props
             int delta = Mathf.RoundToInt((impactSpeed - impactThreshold) * damagePerUnitSpeed);
             delta = Mathf.Clamp(delta, 15, _remainingDamage);
             _remainingDamage -= delta;
-            _damageService?.AddDamage(delta, contactPoint);
+            if (_blameService != null)
+            {
+                _blameService.RecordIncident(blameCategory, blameLabel, delta, contactPoint);
+            }
+            else
+            {
+                _damageService?.AddDamage(delta, contactPoint);
+            }
         }
     }
 }

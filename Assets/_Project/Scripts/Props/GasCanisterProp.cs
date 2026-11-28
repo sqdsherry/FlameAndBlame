@@ -25,6 +25,7 @@ namespace FlameAndBlame.Props
         private readonly Collider[] _overlapBuffer = new Collider[24];
 
         private IDamageService _damageService;
+        private IBlameTrackerService _blameService;
         private SignalBus _signalBus;
         private Rigidbody _rb;
         private MaterialPropertyBlock _propBlock;
@@ -36,10 +37,14 @@ namespace FlameAndBlame.Props
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         [Inject]
-        public void Construct(IDamageService damageService, SignalBus signalBus)
+        public void Construct(
+            IDamageService damageService,
+            SignalBus signalBus,
+            [InjectOptional] IBlameTrackerService blameService = null)
         {
             _damageService = damageService;
             _signalBus = signalBus;
+            _blameService = blameService;
         }
 
         private void Awake()
@@ -178,7 +183,14 @@ namespace FlameAndBlame.Props
                 bodyRenderer.SetPropertyBlock(_propBlock);
             }
 
-            _damageService?.AddDamage(explosionDamageDollars, origin);
+            if (_blameService != null)
+            {
+                _blameService.RecordIncident(BlameCategory.Explosion, "Detonated Gas Canister", explosionDamageDollars, origin);
+            }
+            else
+            {
+                _damageService?.AddDamage(explosionDamageDollars, origin);
+            }
             _signalBus?.Fire(new GasExplosionSignal(origin, explosionRadius));
         }
     }

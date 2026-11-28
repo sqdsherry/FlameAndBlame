@@ -153,8 +153,18 @@ namespace FlameAndBlame.Player
             Transform originTransform = cameraTransform != null ? cameraTransform : transform;
             Ray ray = new Ray(originTransform.position, originTransform.forward);
 
-            if (Physics.Raycast(ray, out RaycastHit hit, interactDistance, GameLayers.InteractableMask, QueryTriggerInteraction.Collide))
+            if (Physics.Raycast(ray, out RaycastHit hit, interactDistance, GameLayers.InteractableMask | GameLayers.EnvironmentMask, QueryTriggerInteraction.Collide))
             {
+                if (hit.collider.gameObject.layer == GameLayers.Environment)
+                {
+                    return false;
+                }
+
+                if (Physics.Linecast(originTransform.position, hit.point, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                {
+                    return false;
+                }
+
                 IInteractable candidate = hit.collider.GetComponentInParent<IInteractable>();
                 if (candidate != null && candidate.CanInteract(gameObject))
                 {

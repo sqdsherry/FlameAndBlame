@@ -18,6 +18,8 @@ namespace FlameAndBlame.Player
         private InputAction _jumpAction;
         private InputAction _interactAction;
         private InputAction _sprintAction;
+        private InputAction _previousAction;
+        private InputAction _nextAction;
 
         private InputAction _dropHoseAction;
         private InputAction _restartAction;
@@ -33,6 +35,8 @@ namespace FlameAndBlame.Player
         public event Action OnDropHosePressed;
         public event Action OnRestartPressed;
         public event Action OnToggleCursorPressed;
+        public event Action OnSelectHosePressed;
+        public event Action OnSelectAxePressed;
 
         public PlayerInputReader(InputActionAsset inputActions)
         {
@@ -51,10 +55,14 @@ namespace FlameAndBlame.Player
                 _jumpAction = _playerMap.FindAction("Jump", true);
                 _interactAction = _playerMap.FindAction("Interact", true);
                 _sprintAction = _playerMap.FindAction("Sprint", true);
+                _previousAction = _playerMap.FindAction("Previous", false);
+                _nextAction = _playerMap.FindAction("Next", false);
 
                 _jumpAction.performed += HandleJump;
                 // Interact uses a Hold interaction in the template asset; started fires immediately on press.
                 _interactAction.started += HandleInteract;
+                if (_previousAction != null) _previousAction.performed += HandleSelectHose;
+                if (_nextAction != null) _nextAction.performed += HandleSelectAxe;
                 _playerMap.Enable();
             }
 
@@ -81,6 +89,16 @@ namespace FlameAndBlame.Player
             if (_interactAction != null)
             {
                 _interactAction.started -= HandleInteract;
+            }
+
+            if (_previousAction != null)
+            {
+                _previousAction.performed -= HandleSelectHose;
+            }
+
+            if (_nextAction != null)
+            {
+                _nextAction.performed -= HandleSelectAxe;
             }
 
             if (_playerMap != null)
@@ -117,5 +135,7 @@ namespace FlameAndBlame.Player
         private void HandleDropHose(InputAction.CallbackContext ctx) => OnDropHosePressed?.Invoke();
         private void HandleRestart(InputAction.CallbackContext ctx) => OnRestartPressed?.Invoke();
         private void HandleToggleCursor(InputAction.CallbackContext ctx) => OnToggleCursorPressed?.Invoke();
+        private void HandleSelectHose(InputAction.CallbackContext ctx) => OnSelectHosePressed?.Invoke();
+        private void HandleSelectAxe(InputAction.CallbackContext ctx) => OnSelectAxePressed?.Invoke();
     }
 }

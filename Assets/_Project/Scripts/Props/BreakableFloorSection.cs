@@ -1,8 +1,6 @@
 using FlameAndBlame.Core;
 using FlameAndBlame.Rescue;
-using FlameAndBlame.Teammate;
 using UnityEngine;
-using UnityEngine.AI;
 using Zenject;
 
 namespace FlameAndBlame.Props
@@ -11,7 +9,6 @@ namespace FlameAndBlame.Props
     {
         [SerializeField] private MeshRenderer intactRenderer;
         [SerializeField] private BoxCollider intactCollider;
-        [SerializeField] private NavMeshObstacle navObstacle;
         [SerializeField] private ParticleSystem breakParticles;
         [SerializeField] private Rigidbody[] debrisPieces;
 
@@ -25,6 +22,7 @@ namespace FlameAndBlame.Props
         private readonly int[] _seenTargetIds = new int[16];
 
         private IDamageService _damageService;
+        private IBlameTrackerService _blameService;
         private SignalBus _signalBus;
         private MaterialPropertyBlock _propBlock;
         private Color _intactBaseColor = new Color(0.62f, 0.44f, 0.27f, 1f);
@@ -39,13 +37,16 @@ namespace FlameAndBlame.Props
 
         public bool IsBroken => _isBroken;
         public float IntegrityNormalized => maxIntegrity > 0f ? Mathf.Clamp01(_integrity / maxIntegrity) : 0f;
-        public NavMeshObstacle NavObstacle => navObstacle;
 
         [Inject]
-        public void Construct(IDamageService damageService, SignalBus signalBus)
+        public void Construct(
+            IDamageService damageService,
+            SignalBus signalBus,
+            [InjectOptional] IBlameTrackerService blameService = null)
         {
             _damageService = damageService;
             _signalBus = signalBus;
+            _blameService = blameService;
         }
 
         private void Awake()
@@ -60,16 +61,6 @@ namespace FlameAndBlame.Props
             if (intactCollider == null)
             {
                 intactCollider = GetComponent<BoxCollider>();
-            }
-            if (navObstacle == null)
-            {
-                navObstacle = GetComponent<NavMeshObstacle>();
-            }
-
-            if (navObstacle != null)
-            {
-                navObstacle.carving = true;
-                navObstacle.enabled = false;
             }
 
             if (intactRenderer != null)
@@ -206,18 +197,12 @@ namespace FlameAndBlame.Props
                 intactRenderer.enabled = false;
             }
 
-            if (navObstacle != null)
-            {
-                navObstacle.carving = true;
-                navObstacle.enabled = true;
-            }
-
             int occupantHits = Physics.OverlapBoxNonAlloc(
                 center + Vector3.up * 1.1f,
                 new Vector3(extents.x, 1.2f, extents.z),
                 _occupantOverlapBuffer,
                 Quaternion.identity,
-                GameLayers.TeammateMask | GameLayers.InteractableMask,
+                GameLayers.InteractableMask,
                 QueryTriggerInteraction.Ignore);
 
             int seenCount = 0;
@@ -226,19 +211,6 @@ namespace FlameAndBlame.Props
                 Collider col = _occupantOverlapBuffer[i];
                 if (col == null)
                 {
-                    continue;
-                }
-
-                TeammatePhysicsHybrid bob = col.GetComponentInParent<TeammatePhysicsHybrid>();
-                if (bob != null)
-                {
-                    int id = bob.GetInstanceID();
-                    if (!ContainsSeenId(id, seenCount))
-                    {
-                        if (seenCount < _seenTargetIds.Length) _seenTargetIds[seenCount++] = id;
-                        float mass = bob.RagdollRig != null ? bob.RagdollRig.TotalMass : 45f;
-                        bob.ApplyImpulse(Vector3.down * (5.5f * mass), center, gameObject);
-                    }
                     continue;
                 }
 
@@ -280,7 +252,14 @@ namespace FlameAndBlame.Props
                 breakParticles.Play();
             }
 
-            _damageService?.AddDamage(breakDamageDollars, center);
+            if (_blameService != null)
+            {
+                _blameService.RecordIncident(BlameCategory.Structural, "Collapsed Ceiling Floor", breakDamageDollars, center);
+            }
+            else
+            {
+                _damageService?.AddDamage(breakDamageDollars, center);
+            }
             _signalBus?.Fire(new FloorBreachedSignal(center, breakDamageDollars));
         }
 
