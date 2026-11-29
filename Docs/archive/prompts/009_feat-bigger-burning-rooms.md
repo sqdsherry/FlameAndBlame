@@ -1,63 +1,63 @@
-# 009 — Review of `feat/bigger-burning-rooms`
+# 009 — рев’ю `feat/bigger-burning-rooms`
 
-- **Дата:** 2026-11-28
-- **Ветка:** `feat/bigger-burning-rooms` (от `e60e6f3`, изменения в рабочем дереве, не закоммичены)
-- **Роль:** Reviewer (`unity-gamejam-reviewer`)
-- **Вердикт:** `REQUEST CHANGES` (`4 BLOCKER`, `4 MAJOR`, `3 MINOR`)
-
----
-
-## 1. Запрос пользователя (Чек-лист для Ревьюера)
-
-> Чек-лист для Ревьюера (feat/bigger-burning-rooms)
->
-> Ревьюер должен провести проверку по SKILL.md и следующим критериям:
->
-> Гит, .meta и Zenject-гигиена
->  Ветка feat/bigger-burning-rooms отведена от main, случайный Assets/TutorialInfo/Icons/URP.png не висит грязным, папка Docs/ не тронута Кодером.
->  Старые дублирующие классы (BreakableFloorSection.cs, ChopableBarricade.cs) чисто удалены вместе с .meta (или сведены без дублирования), нет осиротевших .meta.
->  Ноль Instance-синглтонов, ноль static event, ноль FindObjectsByType в рантайме.
->  Новые сигналы (StructureCharredSignal, StructureCollapsedSignal, FireIgnitedSignal) объявлены в GameSceneInstaller, все подписки и процедурные клипы очищаются в Dispose()/OnDestroy().
-> Расширенный дом, комнаты и прятки спасаемых
->  Дом стал существенно больше (X ~ -16..+16.5, Z ~ -6..+18) и реально разбит на изолированные комнаты с дверными проёмами и коридорами (ширина коридоров >= 2.6 м, проёмов >= 1.8 м, без застреваний CharacterController), включая боковую чердачную антресоль/уровень, мостик-галерею, южный балкон над батутом и западную террасу с лестницей.
->  Спасаемые (7+ целей) спрятаны вглубь комнат за стенами/дверями/углами и не видны все сразу с порога; работают R.E.P.O.-подсветка в дыму и подбор без пробивания стен (Linecast).
->  GameLayers.IsOutOfPlayableBounds согласован с расширенным домом и двором (нахождение в северных комнатах Z = +15 не телепортирует игрока во двор).
-> Прогораемые конструкции (BurnableStructureBlock) и контролируемый пожар
->  Несущий каркас (внешние стены, фундамент, колонны, окна под батут/лестницу, лестничная рампа) неразрушим.
->  BurnableStructureBlock честно проходит 3 стадии (Intact → CharredFragile с потемнением, тлеющим _EmissionColor и дымом → Collapsed с 1 удара топора/сильной струи воды/взрыва/удара сверху).
->  Целые перегородки/двери (waterCanBreakIntact == false) не ломаются водой в стадии Intact, а только остужаются; при обрушении обломки ограничены (3–4 на блок) и автоматически деактивируются по таймеру (~8 с), а событие попадает в IBlameTrackerService.
->  Контролируемое распространение огня: FireNode с startsDormant не учитываются как активные до возгорания; нагрев вызывает дым HeatingUp, вода остужает обратно в Dormant; жёсткий лимит maxActiveFires в FireConfig соблюдается; потушенные игроком очаги имеют иммунитет extinguishedImmunityDuration (сцену можно честно потушить и выиграть).
-> Производительность, unity CLI и тесты
->  У Dormant сокетов нет лишних PointLight (всего активных источников света умеренное количество, без real-time теней на очагах); в горячих путях используются только *NonAlloc и кэшированные буферы.
->  Живая проверка через unity CLI пройдена: unity recompile (0 ошибок), MainSceneBuilderWindow.BuildAndValidate() (0 ошибок Zenject), unity command test run --mode playmode (100% зелёных тестов включая 3 стадии BurnableStructureBlock, контролируемое распространение/остужение огня и расширенные границы), unity command console get --level error (0 ошибок), unity command build run --dry-run (OK).
+- **Дата** — 2026-11-28
+- **Гілка** — `feat/bigger-burning-rooms` (від `e60e6f3`, зміни в робочому дереві без коміту)
+- **Роль** — рев’юер (`unity-gamejam-reviewer`)
+- **Вердикт** — `REQUEST CHANGES` (`4 BLOCKER`, `4 MAJOR`, `3 MINOR`)
 
 ---
 
-## 2. Найденные проблемы (`REQUEST CHANGES`)
+## 1. Запит користувача (чекліст для рев’юера)
+
+> Чекліст для рев’юера (feat/bigger-burning-rooms)
+>
+> Рев’юер має провести перевірку за SKILL.md і такими критеріями.
+>
+> Git, .meta й Zenject
+>  Гілку feat/bigger-burning-rooms створено від main. У Assets/TutorialInfo/Icons/URP.png немає випадкових змін. Кодер залишив папку Docs/ без змін.
+>  Старі класи, що дублюють логіку (BreakableFloorSection.cs, ChopableBarricade.cs), видалено разом із .meta або об’єднано без дублювання. Непарних .meta немає.
+>  Нуль синглтонів Instance, нуль static event, нуль FindObjectsByType під час виконання.
+>  Нові сигнали (StructureCharredSignal, StructureCollapsedSignal, FireIgnitedSignal) оголошено в GameSceneInstaller. Усі підписки й процедурні кліпи очищаються в Dispose()/OnDestroy().
+> Більший будинок, окремі кімнати й пошук тих, кого треба врятувати
+>  Будинок став істотно більшим (X ~ -16..+16.5, Z ~ -6..+18) і поділений на відокремлені кімнати з дверними прорізами й коридорами (ширина коридорів >= 2.6 м, прорізів >= 1.8 м, без застрягання CharacterController). Є бічна горищна антресоль, місток-галерея, південний балкон над батутом і західна тераса з драбиною.
+>  Цілі порятунку (7+) розміщено в глибині кімнат, за стінами, дверима й кутами. З порога їх усіх не видно. Працюють підсвічування в диму в дусі R.E.P.O. й перевірка стіни під час підбирання (Linecast).
+>  GameLayers.IsOutOfPlayableBounds відповідає розширеним будинку й двору. Перебування в північних кімнатах на Z = +15 не телепортує гравця у двір.
+> Конструкції, що прогорають (BurnableStructureBlock), і контрольована пожежа
+>  Несучий каркас (зовнішні стіни, фундамент, колони, вікна для батута й драбини, пандус сходів) не руйнується.
+>  BurnableStructureBlock проходить 3 стадії (Intact → CharredFragile з потемнінням, тлінням _EmissionColor і димом → Collapsed після 1 удару сокирою, сильного струменя води, вибуху чи удару згори).
+>  Для цілих перегородок і дверей (waterCanBreakIntact == false) у стадії Intact вода лише охолоджує. Під час обвалу кількість уламків обмежена (3–4 на блок), вони автоматично вимикаються за таймером (~8 с), а подія потрапляє в IBlameTrackerService.
+>  Контрольоване поширення вогню. FireNode зі startsDormant враховуються як активні лише після займання. Нагрівання викликає дим HeatingUp, вода охолоджує назад до Dormant. Дотримано жорсткого ліміту maxActiveFires у FireConfig. Загашені гравцем осередки отримують імунітет extinguishedImmunityDuration, тож сцену можна загасити й перемогти.
+> Продуктивність, unity CLI й тести
+>  Неактивні точки Dormant не мають зайвих PointLight. Загальна кількість активних джерел світла помірна, осередки не відкидають тіней у реальному часі. У часто виконуваних ділянках використовуються лише *NonAlloc і кешовані буфери.
+>  Перевірку через unity CLI у під’єднаному редакторі пройдено: unity recompile (0 помилок), MainSceneBuilderWindow.BuildAndValidate() (0 помилок Zenject), unity command test run --mode playmode (100% тестів, зокрема 3 стадії BurnableStructureBlock, контрольоване поширення й охолодження вогню та розширені межі), unity command console get --level error (0 помилок), unity command build run --dry-run (OK).
+
+---
+
+## 2. Виявлені проблеми (`REQUEST CHANGES`)
 
 ### BLOCKER
-1. **Проект НЕ компилируется (`unity recompile` → 400 Bad Request, 4 ошибки в Runtime + 1 скрытая в Editor):**
-   - `FireAxeTool.cs:145` — `CS0246`: осталась ссылка на удалённый `BreakableFloorSection` (нужно заменить на `IImpactBreakable`).
-   - `BurnableStructureBlock.cs:274` — `CS7036`: `new FloorBreachedSignal(transform.position)` без второго параметра `int damageDollars`.
-   - `BurnableStructureBlock.cs:312` — `CS0122`: `RescueTarget.EnterRagdollTumbling(Vector3)` объявлен `private` (сделать `public` или вызывать `ApplyImpulse`).
-   - `MainSceneBuilderWindow.cs` (`Loft_Access_Ramp`) — передаёт 6-й аргумент `Quaternion.Euler(0f, 0f, 34f)` в 5-аргументный `CreateStaticBox(...)` (строка `964`).
-2. **`MainGameScene.unity` не пересобрана под новые структуры и пожар:**
-   - В сцене до сих пор сериализованы удалённые `ChopableBarricade` (x2) и `BreakableFloorSection` (x3), нет `BurnableStructureBlock`, нет северного крыла и `DormantFireSocket`.
-3. **Северное крыло замуровано старой стеной и забором + ошибки геометрии в `MainSceneBuilderWindow.cs`:**
-   - `Wall_North` (`MainSceneBuilderWindow.cs:518`, `Z=9.75`, `21.5x8.0m`) полностью перекрывает проход из основного дома в `Floor1_NorthWing`/`Floor2_NorthWing` (`Z=9.5..17.5`) и накладывается на `BurnableDoor_Study` (`Z=9.75`).
-   - `Fence_North` (`MainSceneBuilderWindow.cs:491`, `Z=10.2`, `28.5m`) проходит сквозь 1-й этаж северного крыла и `BurnableDoor_Boiler` (`Z=10.2`).
-   - `Loft_Mezzanine_Rail` (`X=7.5, Z=14.5, size Z=5.2`) перекрывает верх рампы `Loft_Access_Ramp` (`Z=15.6`).
-   - `BreakableFloor_StudyToBoiler` (`X=9.0, Z=13.5`) стоит в пустоте вне `Floor2_NorthWing` (`X=-10..+7`).
-   - Дом пока занимает `X = -12..+14` (а не `X ~ -16..+16.5` по чек-листу), а проёмы у `BurnablePartition_LivingRoom` дают щели `1.3–1.4 м` (< `1.8 м`).
-4. **Невозможны живые проверки `unity CLI` (`BuildAndValidate()`, `PlayMode`, `build --dry-run`)** из-за ошибок компиляции.
+1. **Проєкт не компілюється (`unity recompile` → 400 Bad Request, 4 помилки в Runtime й 1 прихована в Editor).**
+   - `FireAxeTool.cs:145` — `CS0246`. Залишилося посилання на видалений `BreakableFloorSection`, яке потрібно замінити на `IImpactBreakable`.
+   - `BurnableStructureBlock.cs:274` — `CS7036`. `new FloorBreachedSignal(transform.position)` викликається без другого параметра `int damageDollars`.
+   - `BurnableStructureBlock.cs:312` — `CS0122`. `RescueTarget.EnterRagdollTumbling(Vector3)` оголошено як `private`. Зробити `public` або викликати `ApplyImpulse`.
+   - `MainSceneBuilderWindow.cs` (`Loft_Access_Ramp`) передає шостий аргумент `Quaternion.Euler(0f, 0f, 34f)` у `CreateStaticBox(...)` із п’ятьма аргументами (рядок `964`).
+2. **`MainGameScene.unity` ще не перезібрана для нових конструкцій і пожежі.**
+   - У сцені досі серіалізовано видалені `ChopableBarricade` (x2) і `BreakableFloorSection` (x3). `BurnableStructureBlock`, північне крило й `DormantFireSocket` відсутні.
+3. **Північне крило перекрито старою стіною й парканом. У `MainSceneBuilderWindow.cs` є помилки геометрії.**
+   - `Wall_North` (`MainSceneBuilderWindow.cs:518`, `Z=9.75`, `21.5x8.0m`) повністю перекриває прохід з основного будинку в `Floor1_NorthWing`/`Floor2_NorthWing` (`Z=9.5..17.5`) і накладається на `BurnableDoor_Study` (`Z=9.75`).
+   - `Fence_North` (`MainSceneBuilderWindow.cs:491`, `Z=10.2`, `28.5m`) проходить крізь перший поверх північного крила й `BurnableDoor_Boiler` (`Z=10.2`).
+   - `Loft_Mezzanine_Rail` (`X=7.5, Z=14.5, size Z=5.2`) перекриває верх пандуса `Loft_Access_Ramp` (`Z=15.6`).
+   - `BreakableFloor_StudyToBoiler` (`X=9.0, Z=13.5`) висить у порожнечі поза `Floor2_NorthWing` (`X=-10..+7`).
+   - Будинок поки займає `X = -12..+14` за орієнтира `X ~ -16..+16.5` у чеклісті. У прорізах біля `BurnablePartition_LivingRoom` є шпарини `1.3–1.4 м` (< `1.8 м`).
+4. **Перевірки через `unity CLI` у під’єднаному редакторі (`BuildAndValidate()`, `PlayMode`, `build --dry-run`) заблоковані помилками компіляції.**
 
 ### MAJOR
-1. **`Mat_BreakableWood.mat` без `_EMISSION`:** `MainSceneBuilderWindow.cs:237` создаёт `BreakableWood` через `CreateOrLoadLitMatWithSmoothness` без `EnableKeyword("_EMISSION")`, поэтому тлеющий `_EmissionColor` в `BurnableStructureBlock.UpdateVisualTint()` не будет светиться.
-2. **`FireConfig.asset` не помечается `SetDirty` в `CreateOrLoadConfigs()`** (`MainSceneBuilderWindow.cs:181`), поэтому новые поля `Controlled Fire Spread` ещё не сохранены в `.asset`.
-3. **Изменения в `Docs/` и `.agents/` + грязный `URP.png`:** в рабочем дереве изменены `Docs/GDD.md`, `Docs/TDD.md`, создан `Docs/TRAILER_DOC.md`, изменена `.agents/skills/unity-trailer-director/SKILL.md`, и висит `M Assets/TutorialInfo/Icons/URP.png`.
-4. **Неполные тесты пожара и `BurnableStructureBlock` в `VerticalSlicePlayModeTests.cs`:** тест `ControlledFireSpread_...` не проверяет запрет возгорания при `ActiveFireCount >= maxActiveFires` и иммунитет `extinguishedImmunityDuration`, а тест `BurnableStructureBlock_ThreeStages_...` не проверяет неразрушимость `Intact` перегородки водой и авто-деактивацию обломков.
+1. **`Mat_BreakableWood.mat` без `_EMISSION`.** `MainSceneBuilderWindow.cs:237` створює `BreakableWood` через `CreateOrLoadLitMatWithSmoothness` без `EnableKeyword("_EMISSION")`, тому тліючий `_EmissionColor` у `BurnableStructureBlock.UpdateVisualTint()` не світитиметься.
+2. **`FireConfig.asset` не позначається через `SetDirty` у `CreateOrLoadConfigs()`** (`MainSceneBuilderWindow.cs:181`). Тому нові поля `Controlled Fire Spread` ще не збережено у `.asset`.
+3. **Зміни в `Docs/` і змінений `URP.png`.** У робочому дереві змінено `Docs/GDD.md` і `Docs/TDD.md` та позначено `M Assets/TutorialInfo/Icons/URP.png`.
+4. **Неповні тести пожежі й `BurnableStructureBlock` у `VerticalSlicePlayModeTests.cs`.** Тест `ControlledFireSpread_...` не перевіряє заборону займання за `ActiveFireCount >= maxActiveFires` та імунітет `extinguishedImmunityDuration`. Тест `BurnableStructureBlock_ThreeStages_...` не перевіряє, що вода не руйнує перегородку `Intact`, а уламки деактивуються автоматично.
 
 ### MINOR
-1. `FireNode.OnWaterHit()` проигрывает `steamParticles` даже для `Dormant`/`Extinguished` сокетов без нагрева.
-2. В коде всё ещё остаётся старый `GameLayers.Teammate` / `HydrantConfig.teammateImpulse` (наследуется с прошлой ветки).
-3. `BurnableStructureBlock` проверяет обрушение стоящих спасаемых только в `DropStandingRescueTargets()`, но при `Awake` деактивирует `debrisPieces` без сброса `isKinematic` перед запуском (нормально при `isKinematic = false` на префабе-генераторе).
+1. `FireNode.OnWaterHit()` програє `steamParticles` навіть для точок `Dormant`/`Extinguished` без нагрівання.
+2. У коді досі є старі `GameLayers.Teammate` / `HydrantConfig.teammateImpulse`, успадковані з попередньої гілки.
+3. `BurnableStructureBlock` перевіряє падіння цілей, які стоять на блоці, лише в `DropStandingRescueTargets()`. У `Awake` він деактивує `debrisPieces` без скидання `isKinematic` перед запуском. Це працює, якщо `isKinematic = false` на префабі генератора.

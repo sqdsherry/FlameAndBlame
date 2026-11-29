@@ -517,14 +517,19 @@ namespace FlameAndBlame.Props
                 return;
             }
 
-            Vector3 preCollapseCenter = Position;
             bool wasBurning = _isBurning;
             bool dropFallenEmbers = wasBurning && fallenEmberPile != null;
+            Bounds preCollapseBounds = solidCollider != null
+                ? solidCollider.bounds
+                : new Bounds(transform.position, Vector3.zero);
+            Vector3 preCollapseCenter = preCollapseBounds.center;
 
             State = StructureState.Collapsed;
 
-            if (solidCollider != null)
+            if (solidCollider != null && solidCollider.enabled)
             {
+                // Identify the actual support while adjacent surfaces and this panel can both be queried.
+                DropStandingRescueTargets(preCollapseBounds);
                 solidCollider.enabled = false;
             }
 
@@ -592,8 +597,6 @@ namespace FlameAndBlame.Props
                 }
             }
 
-            DropStandingRescueTargets();
-
             if (breakParticles != null)
             {
                 breakParticles.Play();
@@ -614,19 +617,10 @@ namespace FlameAndBlame.Props
             }
         }
 
-        private void DropStandingRescueTargets()
+        private void DropStandingRescueTargets(Bounds bounds)
         {
-            if (solidCollider == null)
-            {
-                return;
-            }
-
-            Bounds b = solidCollider.bounds;
-            Vector3 center = b.center + Vector3.up * 0.7f;
-            Vector3 halfExtents = new Vector3(
-                Mathf.Max(0.4f, b.extents.x),
-                0.9f,
-                Mathf.Max(0.4f, b.extents.z));
+            Vector3 center = bounds.center + Vector3.up * (bounds.extents.y + 0.7f);
+            Vector3 halfExtents = new Vector3(bounds.extents.x, 0.9f, bounds.extents.z);
 
             int count = Physics.OverlapBoxNonAlloc(
                 center,
@@ -646,7 +640,8 @@ namespace FlameAndBlame.Props
                 }
 
                 RescueTarget target = col.GetComponentInParent<RescueTarget>();
-                if (target != null && DroppedRescueCache.Add(target))
+                if (target != null && target.State == RescueTarget.RescueState.Waiting &&
+                    DroppedRescueCache.Add(target) && target.GetStandingSupport() == solidCollider)
                 {
                     target.ApplyImpulse(Vector3.down * 2.5f, center, gameObject);
                 }

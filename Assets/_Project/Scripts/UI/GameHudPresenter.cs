@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Text;
 using FlameAndBlame.Core;
 using UnityEngine;
@@ -43,15 +42,10 @@ namespace FlameAndBlame.UI
         private Canvas _canvas;
 
         private readonly float[] _toastTimers = new float[4];
-        private readonly List<BlameIncident> _receiptBuffer = new List<BlameIncident>(32);
-        private readonly StringBuilder _receiptSb = new StringBuilder(512);
+        private ShiftReceiptSnapshot _receipt;
 
         private float _damagePopTimer;
-        private int _lastTotalDollars;
-        private int _lastEarnedDollars;
         private int _lastPaycheckDollars;
-        private int _lastRescuedCount;
-        private int _lastRescueTotal;
         private float _lastPressure;
         private int _activeBracketCount;
         private bool _hasShownDebtToast;
@@ -111,22 +105,17 @@ namespace FlameAndBlame.UI
 
             if (_rescueRegistry != null)
             {
-                _lastRescuedCount = _rescueRegistry.RescuedCount;
-                _lastRescueTotal = _rescueRegistry.TotalCount;
-                UpdateRescuedText(_lastRescuedCount, _lastRescueTotal);
+                UpdateRescuedText(_rescueRegistry.RescuedCount, _rescueRegistry.TotalCount);
             }
 
             if (_blameService != null)
             {
-                _lastTotalDollars = _blameService.TotalDamageDollars;
-                _lastEarnedDollars = _blameService.TotalEarnedDollars;
                 _lastPaycheckDollars = _blameService.ShiftPaycheckDollars;
                 UpdatePaycheckText(_lastPaycheckDollars);
             }
             else if (_damageService != null)
             {
-                _lastTotalDollars = _damageService.TotalDamageDollars;
-                _lastPaycheckDollars = -_lastTotalDollars;
+                _lastPaycheckDollars = -_damageService.TotalDamageDollars;
                 UpdatePaycheckText(_lastPaycheckDollars);
             }
 
@@ -356,37 +345,43 @@ namespace FlameAndBlame.UI
 
         private void HandleFireCountChanged(FireCountChangedSignal signal)
         {
-            UpdateFiresText(signal.Remaining, signal.Total);
+            if (_receipt == null)
+            {
+                UpdateFiresText(signal.Remaining, signal.Total);
+            }
         }
 
         private void HandleRescueCountChanged(RescueCountChangedSignal signal)
         {
-            _lastRescuedCount = signal.Rescued;
-            _lastRescueTotal = signal.Total;
-            UpdateRescuedText(signal.Rescued, signal.Total);
+            if (_receipt == null)
+            {
+                UpdateRescuedText(signal.Rescued, signal.Total);
+            }
         }
 
         private void HandleDamageAdded(DamageAddedSignal signal)
         {
-            _lastTotalDollars = signal.TotalDollars;
+            if (_receipt != null)
+            {
+                return;
+            }
+
             if (_blameService == null)
             {
-                _lastPaycheckDollars = -_lastTotalDollars;
+                _lastPaycheckDollars = -signal.TotalDollars;
                 UpdatePaycheckText(_lastPaycheckDollars);
             }
             _damagePopTimer = 1f;
-
-            if (victoryBannerRoot != null && victoryBannerRoot.activeSelf)
-            {
-                RefreshVictorySummary();
-            }
         }
 
         private void HandlePaycheckChanged(PaycheckChangedSignal signal)
         {
+            if (_receipt != null)
+            {
+                return;
+            }
+
             _lastPaycheckDollars = signal.PaycheckDollars;
-            _lastEarnedDollars = signal.EarnedDollars;
-            _lastTotalDollars = signal.DamageDollars;
             UpdatePaycheckText(_lastPaycheckDollars);
             _damagePopTimer = 1f;
 
@@ -394,11 +389,6 @@ namespace FlameAndBlame.UI
             {
                 _hasShownDebtToast = true;
                 PushToast("BUDGET EXCEEDED! YOU ARE PAYING FOR THIS!", new Color(1f, 0.25f, 0.2f, 1f), 4.5f);
-            }
-
-            if (victoryBannerRoot != null && victoryBannerRoot.activeSelf)
-            {
-                RefreshVictorySummary();
             }
         }
 
@@ -440,49 +430,68 @@ namespace FlameAndBlame.UI
             }
         }
 
-        private void HandleAllObjectivesCompleted()
+        private void HandleAllObjectivesCompleted(AllObjectivesCompletedSignal signal)
         {
+            _receipt = signal.Receipt;
+            _lastPaycheckDollars = _receipt.PaycheckDollars;
+            UpdatePaycheckText(_lastPaycheckDollars);
+            UpdateRescuedText(_receipt.Rescued, _receipt.RescueTotal);
+            UpdateFiresText(_receipt.ActiveFires, _fireRegistry.TotalFireCount);
+            RenderVictorySummary(_receipt);
+
             if (victoryBannerRoot != null)
             {
                 victoryBannerRoot.SetActive(true);
             }
-
-            RefreshVictorySummary();
         }
 
-        private void RefreshVictorySummary()
+        private void RenderVictorySummary(ShiftReceiptSnapshot receipt)
         {
             if (victorySummaryText == null)
             {
                 return;
             }
 
-            _receiptSb.Clear();
-            _receiptSb.AppendLine($"SHIFT COMPLETE! ({_lastRescuedCount}/{_lastRescueTotal} Rescued)");
-            _receiptSb.AppendLine("=== OFFICIAL BLAME RECEIPT ===");
+            var summary = new StringBuilder(512);
+            summary.AppendLine($"SHIFT COMPLETE! ({receipt.Rescued}/{receipt.RescueTotal} Rescued)");
+            summary.AppendLine("=== OFFICIAL BLAME RECEIPT ===");
 
-            if (_blameService != null)
+            int visibleCount = Mathf.Min(receipt.Incidents.Count, 7);
+            for (int i = 0; i < visibleCount; i++)
             {
-                _blameService.BuildAggregatedReceipt(_receiptBuffer);
-                int maxLines = Mathf.Min(_receiptBuffer.Count, 8);
-                for (int i = 0; i < maxLines; i++)
-                {
-                    BlameIncident inc = _receiptBuffer[i];
-                    string countStr = inc.Count > 1 ? $" x{inc.Count}" : string.Empty;
-                    string costStr = inc.CostDollars > 0 ? $"${inc.CostDollars:N0}" : "STYLE!";
-                    _receiptSb.AppendLine($"- {inc.Description}{countStr}: {costStr}");
-                }
+                BlameIncident incident = receipt.Incidents[i];
+                string count = incident.Count > 1 ? $" x{incident.Count}" : string.Empty;
+                string cost = incident.CostDollars > 0 ? $"${incident.CostDollars:N0}" : "STYLE!";
+                summary.AppendLine($"- {incident.Description}{count}: {cost}");
             }
 
-            _receiptSb.AppendLine($"EARNED (Rescues/Fires): +${_lastEarnedDollars:N0}");
-            _receiptSb.AppendLine($"DAMAGE DEDUCTIONS: -${_lastTotalDollars:N0}");
-            string paycheckLine = _lastPaycheckDollars < 0
-                ? $"FINAL PAYCHECK: -${Mathf.Abs(_lastPaycheckDollars):N0} (YOU OWE THE CITY!)"
-                : $"FINAL PAYCHECK: +${_lastPaycheckDollars:N0} (IN BUDGET!)";
-            _receiptSb.AppendLine(paycheckLine);
-            _receiptSb.Append("Press [R] to Cause More Chaos");
+            if (receipt.Incidents.Count > visibleCount)
+            {
+                int otherCount = 0;
+                int otherCost = 0;
+                for (int i = visibleCount; i < receipt.Incidents.Count; i++)
+                {
+                    otherCount += receipt.Incidents[i].Count;
+                    otherCost += receipt.Incidents[i].CostDollars;
+                }
 
-            victorySummaryText.text = _receiptSb.ToString();
+                summary.AppendLine($"- OTHER INCIDENTS (×{otherCount}) — ${otherCost:N0}");
+            }
+
+            summary.AppendLine($"EARNED (Rescues/Fires): +${receipt.EarnedDollars:N0}");
+            summary.AppendLine($"DAMAGE DEDUCTIONS: -${receipt.DamageDollars:N0}");
+            string paycheckLine = receipt.PaycheckDollars < 0
+                ? $"FINAL PAYCHECK: -${Mathf.Abs(receipt.PaycheckDollars):N0} (FIRED! YOU OWE THE CITY!)"
+                : $"FINAL PAYCHECK: +${receipt.PaycheckDollars:N0} (IN BUDGET!)";
+            summary.AppendLine(paycheckLine);
+            summary.Append("Press [R] to Cause More Chaos");
+
+            victorySummaryText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            victorySummaryText.verticalOverflow = VerticalWrapMode.Truncate;
+            victorySummaryText.resizeTextMinSize = Mathf.Min(14, victorySummaryText.fontSize);
+            victorySummaryText.resizeTextMaxSize = victorySummaryText.fontSize;
+            victorySummaryText.resizeTextForBestFit = true;
+            victorySummaryText.text = summary.ToString();
         }
 
         private void UpdateFiresText(int remaining, int total)

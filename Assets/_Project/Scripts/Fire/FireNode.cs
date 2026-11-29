@@ -15,6 +15,8 @@ namespace FlameAndBlame.Fire
     [RequireComponent(typeof(SphereCollider))]
     public class FireNode : MonoBehaviour, IWaterInteractable, IFireTarget, IHeatReceiver
     {
+        private static readonly Vector3 DefaultRecoveryPosition = new Vector3(1f, 1.2f, -15.5f);
+
         [SerializeField] private ParticleSystem fireParticles;
         [SerializeField] private ParticleSystem smokeParticles;
         [SerializeField] private ParticleSystem steamParticles;
@@ -22,6 +24,7 @@ namespace FlameAndBlame.Fire
         [SerializeField] private float initialIntensity = 1f;
         [SerializeField] private float baseLightIntensity = 3.5f;
         [SerializeField] private bool startsDormant;
+        [SerializeField] private Vector3 recoveryPosition = DefaultRecoveryPosition;
 
         private readonly Collider[] _spreadBuffer = new Collider[16];
 
@@ -29,6 +32,9 @@ namespace FlameAndBlame.Fire
         private FireConfig _config;
         private SignalBus _signalBus;
         private SphereCollider _collider;
+        private Rigidbody _hostBody;
+        private Quaternion _recoveryRotation;
+        private Vector3 _recoveryScale;
 
         private float _lastWaterHitTime = -10f;
         private float _lastHeatReceivedTime = -10f;
@@ -61,6 +67,18 @@ namespace FlameAndBlame.Fire
             _collider = GetComponent<SphereCollider>();
             _collider.isTrigger = true;
             _flickerOffset = Random.Range(0f, 50f);
+
+            _hostBody = _collider.attachedRigidbody;
+            Quaternion rotation = transform.rotation;
+            _recoveryRotation = GameLayers.IsValidFirePose(Vector3.zero, rotation) ? rotation : Quaternion.identity;
+            if (!GameLayers.IsValidFirePose(recoveryPosition, Quaternion.identity))
+            {
+                recoveryPosition = DefaultRecoveryPosition;
+            }
+
+            Vector3 scale = transform.lossyScale;
+            _recoveryScale = float.IsFinite(scale.x) && float.IsFinite(scale.y) && float.IsFinite(scale.z)
+                && scale.x != 0f && scale.y != 0f && scale.z != 0f ? scale : Vector3.one;
         }
 
         private void Start()
@@ -102,7 +120,8 @@ namespace FlameAndBlame.Fire
             Light lightRef,
             float startIntensity,
             float lightIntensity,
-            bool dormant)
+            bool dormant,
+            Vector3 fallbackPosition)
         {
             fireParticles = fireFx;
             smokeParticles = smokeFx;
@@ -111,6 +130,7 @@ namespace FlameAndBlame.Fire
             initialIntensity = startIntensity;
             baseLightIntensity = lightIntensity;
             startsDormant = dormant;
+            recoveryPosition = fallbackPosition;
         }
 
         public void ApplyHeat(float heatAmount, Vector3 sourcePos)
@@ -244,13 +264,27 @@ namespace FlameAndBlame.Fire
                 Intensity = Mathf.Min(1f, Intensity + _config.regrowRate * Time.deltaTime);
             }
 
-            if (Intensity >= _config.spreadIntensityThreshold && Time.time >= _nextHeatTransferTime)
+            UpdateActiveFlicker();
+        }
+
+        private void FixedUpdate()
+        {
+            if (!GameLayers.IsValidFirePose(transform.position, transform.rotation) ||
+                (_hostBody != null && !GameLayers.IsValidFirePose(_hostBody.position, _hostBody.rotation)))
+            {
+                transform.SetParent(null, false);
+                transform.localScale = _recoveryScale;
+                transform.SetPositionAndRotation(recoveryPosition, _recoveryRotation);
+                _hostBody = null;
+                Physics.SyncTransforms();
+            }
+
+            if (_config != null && IsBurning &&
+                Intensity >= _config.spreadIntensityThreshold && Time.time >= _nextHeatTransferTime)
             {
                 _nextHeatTransferTime = Time.time + _config.heatTransferInterval;
                 TransferHeatToNeighbors();
             }
-
-            UpdateActiveFlicker();
         }
 
         private void TransferHeatToNeighbors()

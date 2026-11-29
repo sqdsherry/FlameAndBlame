@@ -182,6 +182,12 @@ namespace FlameAndBlame.Core
 
     public readonly struct AllObjectivesCompletedSignal
     {
+        public ShiftReceiptSnapshot Receipt { get; }
+
+        public AllObjectivesCompletedSignal(ShiftReceiptSnapshot receipt)
+        {
+            Receipt = receipt;
+        }
     }
 
     public readonly struct BlameIncidentRecordedSignal

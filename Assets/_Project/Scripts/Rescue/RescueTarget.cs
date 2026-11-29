@@ -341,21 +341,22 @@ namespace FlameAndBlame.Rescue
                     visualRoot.localRotation = Quaternion.Euler(0f, 0f, sway);
                 }
 
-                if (Time.timeSinceLevelLoad > 0.25f)
+                if (Time.timeSinceLevelLoad > 0.25f && GetStandingSupport() == null)
                 {
-                    bool hasGround = Physics.Raycast(
-                        transform.position + Vector3.up * 0.4f,
-                        Vector3.down,
-                        groundCheckDistance,
-                        GameLayers.EnvironmentMask,
-                        QueryTriggerInteraction.Ignore);
-
-                    if (!hasGround)
-                    {
-                        EnterRagdollTumbling(Vector3.down * 1.5f);
-                    }
+                    EnterRagdollTumbling(Vector3.down * 1.5f);
                 }
             }
+        }
+
+        internal Collider GetStandingSupport()
+        {
+            return Physics.Raycast(
+                transform.position + Vector3.up * 0.4f,
+                Vector3.down,
+                out RaycastHit hit,
+                groundCheckDistance,
+                GameLayers.EnvironmentMask,
+                QueryTriggerInteraction.Ignore) ? hit.collider : null;
         }
 
         private void FixedUpdate()

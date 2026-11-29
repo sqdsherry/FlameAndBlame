@@ -1,58 +1,57 @@
-# 006 — Checkpoint Commit on `main` (Перед следующей веткой)
+# 006 — контрольний коміт у `main` перед наступною гілкою
 
-- **Дата:** 2026-11-28
-- **Ветка / Базовый коммит:** `main` (поверх `20e2835`)
-- **Роль:** Reviewer (`unity-gamejam-reviewer`)
-- **Вердикт:** `APPROVE` (чистый checkpoint-коммит перед следующей веткой)
+- **Дата** — 2026-11-28
+- **Гілка / базовий коміт** — `main` (поверх `20e2835`)
+- **Роль** — рев’юер (`unity-gamejam-reviewer`)
+- **Вердикт** — `APPROVE` (чистий контрольний коміт перед наступною гілкою)
 
 ---
 
-## 1. Запрос пользователя (оригинал задачи)
+## 1. Запит користувача (переклад початкового завдання)
 
-> Используй скилл `unity-gamejam-reviewer`.
+> Використай скіл `unity-gamejam-reviewer`.
 >
-> Задача: зафиксируй (закоммить и запушь в `origin/main`) текущее стабильное состояние рабочего дерева как чистую точку сохранения перед следующей веткой.
+> Завдання — зафіксуй поточний стабільний стан робочого дерева як чисту контрольну точку перед наступною гілкою. Зроби коміт і відправ його в `origin/main`.
 >
-> Важные уточнения по `005`:
-> - `Docs/GDD.md` только что обновлён пользователем: дедлайн 29.11 23:59, AI-тиммейт и `Tab`-переключение убраны из текущего объёма, так что не считай отсутствие `Tab`/топора блокером этого коммита.
-> - Оставшиеся 3 бага из `005` (падение за оградой, подбор `E` через стену, NavMesh при старте) НЕ исправляй сейчас — их исправим/пересмотрим в следующей ветке.
+> Важливі уточнення до `005`.
+> - Користувач щойно оновив `Docs/GDD.md`. Термін — 29.11 о 23:59. Напарник зі ШІ й перемикання через `Tab` вилучені з поточного обсягу, тож відсутність `Tab` і сокири не блокує цей коміт.
+> - Решту трьох помилок із `005` (падіння за огорожею, підбирання `E` крізь стіну, NavMesh під час запуску) відклади. Виправимо або переглянемо їх у наступній гілці.
 >
-> Обязательная гигиена коммита:
-> 1. Убедись, что НЕ коммитится случайный шаблон `Assets/Tests/` (удали его или не включай) и откати случайное изменение `Assets/TutorialInfo/Icons/URP.png`.
-> 2. Обязательно включи в коммит `Packages/manifest.json`, `Packages/packages-lock.json`, `Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset` (с `.meta`), `MainGameScene.unity`, `Docs/`, `.agents/` и все актуальные скрипты с их `.meta`.
-> 3. Обнови `Docs/REVIEW_LOG.md` (запись `006`) и сохрани отчёт в `Docs/archive/prompts/006_main-checkpoint-commit.md`.
+> Обов’язкова підготовка коміту.
+> 1. Видали випадковий шаблон `Assets/Tests/` або виключи його з коміту. Відкоти випадкову зміну `Assets/TutorialInfo/Icons/URP.png`.
+> 2. Обов’язково включи в коміт `Packages/manifest.json`, `Packages/packages-lock.json`, `Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset` із `.meta`, `MainGameScene.unity`, `Docs/`, `.agents/` і всі актуальні скрипти з їхніми `.meta`.
+> 3. Онови `Docs/REVIEW_LOG.md` (запис `006`) і збережи звіт у `Docs/archive/prompts/006_main-checkpoint-commit.md`.
 
 ---
 
-## 2. Проведённая гигиена и верификация
+## 2. Очищення й перевірки
 
-1. **Удалён мусорный шаблон Test Runner:** удалены `Assets/Tests/` (`NewTestScript.cs`, `Tests.asmdef` и их `.meta`) и `Assets/Tests.meta`.
-2. **Проверка `Assets/TutorialInfo/Icons/URP.png`:** файл восстановлен относительно `HEAD` (`24069` байт, `Git: 1d17a9f -> File: 1d17a9f`). Ложный статус модификации в `git status` связан с тем, что `.gitattributes` перевёл `*.png` под LFS после исходного коммита; файл **не включается** в индекс коммита.
-3. **Проверка `.meta`-целостности:** по всей папке `Assets/` — `missing: 0`, `orphaned: 0`.
-4. **Проверка `ProjectSettings/EditorBuildSettings.asset`:** `Assets/_Project/Scenes/MainGameScene.unity` включена под индексом `0`.
-5. **Актуализация GDD (`Docs/GDD.md`):** дедлайн обновлён на 29.11.2026 23:59 (Киев), AI-тиммейт и `Tab`-переключение/мегафон исключены или отложены из обязательного текущего объёма.
-6. **Live Unity CLI (`6000.3.25f1`, `state: ready`):**
-   - `MainGameVolumeProfile.asset` содержит корректные sub-assets (`Bloom`, `Tonemapping` ACES, `Vignette`) без нулевых `{fileID: 0}`.
-   - `FlameAndBlame.PlayModeTests`: **11 / 11 Passed** (`0 Failed`, `0 Skipped`).
-   - `recompile` и консоль Unity: **0 ошибок компиляции / 0 runtime error** после удаления `Assets/Tests/`.
-
----
-
-## 3. Известный технический долг (отложено в следующую ветку по решению пользователя)
-
-Следующие 3 дефекта из ревью `005` сознательно **не исправляются** в этом checkpoint-коммите и переносятся в следующую ветку:
-1. Падение за оградой двора / границы карты.
-2. Подбор объектов клавишей `E` сквозь стену.
-3. Сообщение NavMesh при запуске Player-сборки.
+1. **Шаблон Test Runner видалено.** Видалено `Assets/Tests/` (`NewTestScript.cs`, `Tests.asmdef` та їхні `.meta`) і `Assets/Tests.meta`.
+2. **Перевірка `Assets/TutorialInfo/Icons/URP.png`.** Файл відновлено відносно `HEAD` (`24069` байтів, `Git: 1d17a9f -> File: 1d17a9f`). Хибний статус зміни в `git status` спричинений тим, що `.gitattributes` перевів `*.png` під LFS після початкового коміту. Файл виключено з індексу коміту.
+3. **Відповідність `.meta`.** У всій папці `Assets/` — `missing: 0`, `orphaned: 0`.
+4. **Перевірка `ProjectSettings/EditorBuildSettings.asset`.** `Assets/_Project/Scenes/MainGameScene.unity` ввімкнено під індексом `0`.
+5. **Оновлення GDD (`Docs/GDD.md`).** Термін оновлено до 29.11.2026 23:59 (Київ). Напарник зі ШІ, перемикання через `Tab` і мегафон вилучені з обов’язкового поточного обсягу або відкладені.
+6. **Unity CLI у під’єднаному редакторі (`6000.3.25f1`, `state: ready`)**
+   - `MainGameVolumeProfile.asset` містить коректні вкладені ресурси (`Bloom`, `Tonemapping` ACES, `Vignette`) без нульових `{fileID: 0}`.
+   - `FlameAndBlame.PlayModeTests` — **пройшли 11 / 11** (`0 Failed`, `0 Skipped`).
+   - `recompile` і консоль Unity — **0 помилок компіляції / 0 помилок під час виконання** після видалення `Assets/Tests/`.
 
 ---
 
-## 4. Состав checkpoint-коммита в `origin/main`
+## 3. Відомий технічний борг (відкладено в наступну гілку за рішенням користувача)
+
+Три дефекти з рев’ю `005` свідомо перенесено в наступну гілку.
+1. Падіння за огорожею двору або межами карти.
+2. Підбирання об’єктів клавішею `E` крізь стіну.
+3. Повідомлення NavMesh під час запуску збірки Player.
+
+---
+
+## 4. Склад контрольного коміту в `origin/main`
 
 - `.agents/skills/unity-gamejam-reviewer/SKILL.md`
-- `.agents/skills/unity-trailer-director/SKILL.md`
 - `Assets/_Project/Scenes/MainGameScene.unity`
-- `Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset` (+ `.meta`)
+- `Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset` (і `.meta`)
 - `Assets/_Project/Scripts/Core/PhysicsRagdollRig.cs`
 - `Assets/_Project/Scripts/Editor/FlameAndBlame.Editor.asmdef`
 - `Assets/_Project/Scripts/Editor/MainSceneBuilderWindow.cs`

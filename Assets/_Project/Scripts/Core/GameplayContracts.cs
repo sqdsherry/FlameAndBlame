@@ -117,6 +117,28 @@ namespace FlameAndBlame.Core
         }
     }
 
+    public sealed class ShiftReceiptSnapshot
+    {
+        public int Rescued { get; }
+        public int RescueTotal { get; }
+        public int ActiveFires { get; }
+        public int EarnedDollars { get; }
+        public int DamageDollars { get; }
+        public int PaycheckDollars => EarnedDollars - DamageDollars;
+        public IReadOnlyList<BlameIncident> Incidents { get; }
+
+        internal ShiftReceiptSnapshot(int rescued, int rescueTotal, int activeFires,
+            int earnedDollars, int damageDollars, List<BlameIncident> incidents)
+        {
+            Rescued = rescued;
+            RescueTotal = rescueTotal;
+            ActiveFires = activeFires;
+            EarnedDollars = earnedDollars;
+            DamageDollars = damageDollars;
+            Incidents = incidents.AsReadOnly();
+        }
+    }
+
     public interface IBlameTrackerService
     {
         int TotalDamageDollars { get; }
@@ -125,6 +147,7 @@ namespace FlameAndBlame.Core
         IReadOnlyList<BlameIncident> RecentIncidents { get; }
         void RecordIncident(BlameCategory category, string description, int dollars, Vector3 worldPos);
         void BuildAggregatedReceipt(List<BlameIncident> output);
+        ShiftReceiptSnapshot CloseShift(int rescued, int rescueTotal, int activeFires);
     }
 
     public interface IDamageService
