@@ -239,6 +239,7 @@ namespace FlameAndBlame.Rescue
 
             if (visualRoot != null)
             {
+                visualRoot.localPosition = Vector3.zero;
                 visualRoot.localRotation = Quaternion.identity;
             }
 
@@ -295,6 +296,7 @@ namespace FlameAndBlame.Rescue
 
             if (visualRoot != null)
             {
+                visualRoot.localPosition = Vector3.zero;
                 visualRoot.localRotation = Quaternion.identity;
             }
 
@@ -429,6 +431,7 @@ namespace FlameAndBlame.Rescue
 
             if (visualRoot != null)
             {
+                visualRoot.localPosition = Vector3.zero;
                 visualRoot.localRotation = Quaternion.identity;
             }
 

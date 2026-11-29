@@ -8,8 +8,10 @@ namespace FlameAndBlame.Props
     public class PropImpactReporter : MonoBehaviour
     {
         [SerializeField] private int maxDamageValue = 350;
-        [SerializeField] private float impactThreshold = 2.8f;
-        [SerializeField] private float damagePerUnitSpeed = 28f;
+        [SerializeField] private float impactThreshold = 4.2f;
+        [SerializeField] private float damagePerUnitSpeed = 12f;
+        [SerializeField] private float reportCooldownSeconds = 1.25f;
+        [SerializeField] private int maxDeltaPerHit = 120;
         [SerializeField] private BlameCategory blameCategory = BlameCategory.Property;
         [SerializeField] private string blameLabel = "Wrecked Furniture";
 
@@ -51,7 +53,7 @@ namespace FlameAndBlame.Props
             }
 
             float impactSpeed = collision.relativeVelocity.magnitude;
-            if (impactSpeed <= impactThreshold || Time.time - _lastReportTime < 0.18f)
+            if (impactSpeed <= impactThreshold || Time.time - _lastReportTime < reportCooldownSeconds)
             {
                 return;
             }
@@ -66,7 +68,7 @@ namespace FlameAndBlame.Props
             }
 
             int delta = Mathf.RoundToInt((impactSpeed - impactThreshold) * damagePerUnitSpeed);
-            delta = Mathf.Clamp(delta, 15, _remainingDamage);
+            delta = Mathf.Clamp(delta, 10, Mathf.Min(maxDeltaPerHit, _remainingDamage));
             _remainingDamage -= delta;
             if (_blameService != null)
             {

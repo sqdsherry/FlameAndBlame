@@ -120,6 +120,8 @@ namespace FlameAndBlame.Core
     public interface IBlameTrackerService
     {
         int TotalDamageDollars { get; }
+        int TotalEarnedDollars { get; }
+        int ShiftPaycheckDollars { get; }
         IReadOnlyList<BlameIncident> RecentIncidents { get; }
         void RecordIncident(BlameCategory category, string description, int dollars, Vector3 worldPos);
         void BuildAggregatedReceipt(List<BlameIncident> output);

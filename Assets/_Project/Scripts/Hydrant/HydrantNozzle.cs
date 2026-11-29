@@ -112,6 +112,7 @@ namespace FlameAndBlame.Hydrant
                 _rb.linearVelocity = Vector3.zero;
                 _rb.angularVelocity = Vector3.zero;
             }
+            _rb.interpolation = RigidbodyInterpolation.None;
             _rb.isKinematic = true;
             _rb.useGravity = false;
 
@@ -121,6 +122,17 @@ namespace FlameAndBlame.Hydrant
             transform.SetParent(holdPivot, false);
             transform.localPosition = Vector3.zero;
             transform.localRotation = Quaternion.identity;
+            _rb.position = transform.position;
+            _rb.rotation = transform.rotation;
+        }
+
+        private void LateUpdate()
+        {
+            if (State == NozzleState.Held && !IsStowed && transform.parent != null)
+            {
+                transform.localPosition = Vector3.zero;
+                transform.localRotation = Quaternion.identity;
+            }
         }
 
         public void DropFromHands(Vector3 throwVelocity, bool keepSpraying)
@@ -140,6 +152,7 @@ namespace FlameAndBlame.Hydrant
             SetHierarchyLayer(GameLayers.WaterIgnore);
             _collider.isTrigger = false;
 
+            _rb.interpolation = RigidbodyInterpolation.Interpolate;
             _rb.isKinematic = false;
             _rb.useGravity = true;
             _rb.linearVelocity = throwVelocity;

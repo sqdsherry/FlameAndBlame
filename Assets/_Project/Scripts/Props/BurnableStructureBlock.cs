@@ -35,6 +35,8 @@ namespace FlameAndBlame.Props
         [SerializeField] private bool waterCanBreakIntact;
         [SerializeField] private float maxHealth = 100f;
         [SerializeField] private float heatThreshold = 1f;
+        [SerializeField] private float burnThroughDuration = 16.0f;
+        [SerializeField] private float autoCollapseDuration = 6.0f;
         [SerializeField] private int collapseBlameDollars = 2200;
         [SerializeField] private string collapseBlameLabel = "Structure Collapsed";
 
@@ -45,6 +47,8 @@ namespace FlameAndBlame.Props
         [SerializeField] private ParticleSystem charSmokeParticles;
         [SerializeField] private ParticleSystem breakParticles;
         [SerializeField] private ParticleSystem blockFireParticles;
+        [SerializeField] private GameObject fallenEmberPile;
+        [SerializeField] private SphereCollider fallenEmberCollider;
 
         private IFireRegistry _fireRegistry;
         private FireConfig _fireConfig;
@@ -55,22 +59,30 @@ namespace FlameAndBlame.Props
         private Color[] _baseColors;
         private float _health;
         private float _heat;
+        private float _burnThroughProgress;
+        private float _charredBurnTimer;
         private float _fireIntensity;
         private float _fireImmuneUntil = -10f;
+        private float _extinguishedAtTime = -10f;
         private float _lastHeatReceivedTime = -10f;
         private float _lastWaterHitTime = -10f;
         private float _nextHeatTransferTime;
         private float _debrisDeactivateAt = -1f;
         private bool _isBurning;
         private bool _debrisActive;
+        private bool _fallenEmberActive;
+        private Vector3 _fallenEmberPosition;
 
         public StructureBlockKind Kind => kind;
         public StructureState State { get; private set; } = StructureState.Intact;
         public bool WaterCanBreakIntact => waterCanBreakIntact;
         public bool IsCollapsed => State == StructureState.Collapsed;
         public float Heat01 => Mathf.Clamp01(_heat / Mathf.Max(0.01f, heatThreshold));
+        public float BurnThrough01 => Mathf.Clamp01(_burnThroughProgress);
 
-        public Vector3 Position => solidCollider != null ? solidCollider.bounds.center : transform.position;
+        public Vector3 Position => _fallenEmberActive
+            ? _fallenEmberPosition
+            : (solidCollider != null ? solidCollider.bounds.center : transform.position);
         public bool IsBurning => _isBurning;
         public bool IsExtinguished => !_isBurning;
         public bool HasEverBurned { get; private set; }
@@ -104,8 +116,14 @@ namespace FlameAndBlame.Props
                 intactRenderers = GetComponentsInChildren<MeshRenderer>(false);
             }
 
+            if (fallenEmberCollider != null)
+            {
+                fallenEmberCollider.gameObject.layer = GameLayers.Fire;
+            }
+
             CacheBaseColors();
             SetDebrisActive(false);
+            SetFallenEmberActive(false);
         }
 
         private void Start()
@@ -127,12 +145,12 @@ namespace FlameAndBlame.Props
                 _debrisDeactivateAt = -1f;
             }
 
-            if (!_isBurning && _heat <= 0f && !_debrisActive)
+            if (!_isBurning && _heat <= 0f && !_debrisActive && State != StructureState.CharredFragile)
             {
                 return;
             }
 
-            if (State == StructureState.Collapsed)
+            if (State == StructureState.Collapsed && !_fallenEmberActive)
             {
                 return;
             }
@@ -144,6 +162,29 @@ namespace FlameAndBlame.Props
                 if (_fireIntensity < 1f && Time.time - _lastWaterHitTime >= regrowDelay)
                 {
                     _fireIntensity = Mathf.Min(1f, _fireIntensity + regrowRate * Time.deltaTime);
+                }
+
+                if (State == StructureState.Intact)
+                {
+                    _burnThroughProgress = Mathf.Min(1f, _burnThroughProgress + Time.deltaTime / Mathf.Max(1f, burnThroughDuration));
+                    if (_burnThroughProgress >= 1f)
+                    {
+                        EnterCharredFragile();
+                    }
+                }
+                else if (State == StructureState.CharredFragile)
+                {
+                    _charredBurnTimer += Time.deltaTime;
+                    if (_charredBurnTimer >= autoCollapseDuration)
+                    {
+                        Collapse(Vector3.down);
+                        return;
+                    }
+                }
+
+                if (State != StructureState.Collapsed)
+                {
+                    UpdateVisualTint();
                 }
 
                 float interval = _fireConfig != null ? _fireConfig.heatTransferInterval : 0.5f;
@@ -182,7 +223,9 @@ namespace FlameAndBlame.Props
             Rigidbody[] debris,
             ParticleSystem charSmoke,
             ParticleSystem breakFx,
-            ParticleSystem blockFire = null)
+            ParticleSystem blockFire = null,
+            GameObject emberPile = null,
+            SphereCollider emberCollider = null)
         {
             kind = blockKind;
             waterCanBreakIntact = canWaterBreakIntact;
@@ -195,6 +238,22 @@ namespace FlameAndBlame.Props
             charSmokeParticles = charSmoke;
             breakParticles = breakFx;
             blockFireParticles = blockFire;
+            fallenEmberPile = emberPile;
+            fallenEmberCollider = emberCollider;
+        }
+
+        public void AdvanceBurnThrough(float amount01)
+        {
+            if (State != StructureState.Intact)
+            {
+                return;
+            }
+
+            _burnThroughProgress = Mathf.Clamp01(_burnThroughProgress + amount01);
+            if (_burnThroughProgress >= 1f)
+            {
+                EnterCharredFragile();
+            }
         }
 
         public void ApplyHeat(float heatAmount, Vector3 sourcePos)
@@ -221,13 +280,15 @@ namespace FlameAndBlame.Props
 
                 UpdateVisualTint();
 
-                if (_heat >= heatThreshold)
+                if (_heat >= heatThreshold && !_isBurning)
                 {
-                    EnterCharredFragile();
+                    if (_fireRegistry == null || _fireRegistry.CanIgniteMoreFires)
+                    {
+                        IgniteBlock();
+                    }
                 }
             }
-
-            if (State == StructureState.CharredFragile && !_isBurning)
+            else if (State == StructureState.CharredFragile && !_isBurning)
             {
                 if (_fireRegistry == null || _fireRegistry.CanIgniteMoreFires)
                 {
@@ -238,7 +299,7 @@ namespace FlameAndBlame.Props
 
         public void OnWaterHit(in WaterHitInfo hitInfo)
         {
-            if (State == StructureState.Collapsed)
+            if (State == StructureState.Collapsed && (!_fallenEmberActive || !_isBurning))
             {
                 return;
             }
@@ -252,12 +313,20 @@ namespace FlameAndBlame.Props
 
                 float coolRate = _fireConfig != null ? _fireConfig.waterCoolingRate : 1.0f;
                 _heat = Mathf.Max(0f, _heat - coolRate * hitInfo.DeltaTime);
-                UpdateVisualTint();
+                if (charSmokeParticles != null && !charSmokeParticles.isPlaying)
+                {
+                    charSmokeParticles.Play();
+                }
+                if (State != StructureState.Collapsed)
+                {
+                    UpdateVisualTint();
+                }
 
                 if (_fireIntensity <= 0.001f)
                 {
                     _fireIntensity = 0f;
                     _isBurning = false;
+                    _extinguishedAtTime = Time.time;
                     float immunity = _fireConfig != null ? _fireConfig.extinguishedImmunityDuration : 40f;
                     _fireImmuneUntil = Time.time + immunity;
 
@@ -271,6 +340,21 @@ namespace FlameAndBlame.Props
                         charSmokeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
                     }
 
+                    if (fallenEmberCollider != null)
+                    {
+                        fallenEmberCollider.enabled = false;
+                    }
+
+                    if (_fallenEmberActive)
+                    {
+                        TintFallenEmberPile(extinguished: true);
+                    }
+
+                    if (State != StructureState.Collapsed)
+                    {
+                        UpdateVisualTint();
+                    }
+
                     _fireRegistry?.NotifyFireStateChanged(this, extinguishedNow: true);
                 }
                 return;
@@ -278,7 +362,12 @@ namespace FlameAndBlame.Props
 
             if (State == StructureState.CharredFragile)
             {
-                // ~0.35s of continuous water jet collapses a charred fragile block after flame is suppressed
+                if (Time.time - _extinguishedAtTime < 0.4f)
+                {
+                    return;
+                }
+
+                // Continuous water jet collapses a charred fragile block after flame is suppressed
                 _health -= 60f * hitInfo.DeltaTime;
                 if (_health <= 0f)
                 {
@@ -337,19 +426,13 @@ namespace FlameAndBlame.Props
             if (State == StructureState.CharredFragile && impactSpeed > 4.5f)
             {
                 Collapse(Vector3.down);
-                return;
-            }
-
-            if (waterCanBreakIntact && impactSpeed > 7.5f)
-            {
-                Collapse(Vector3.down);
             }
         }
 
         private void EnterCharredFragile()
         {
             State = StructureState.CharredFragile;
-            _health = 1f;
+            _health = 35f;
             UpdateVisualTint();
 
             if (charSmokeParticles != null && !charSmokeParticles.isPlaying)
@@ -434,9 +517,10 @@ namespace FlameAndBlame.Props
                 return;
             }
 
+            Vector3 preCollapseCenter = Position;
             bool wasBurning = _isBurning;
-            _isBurning = false;
-            _fireIntensity = 0f;
+            bool dropFallenEmbers = wasBurning && fallenEmberPile != null;
+
             State = StructureState.Collapsed;
 
             if (solidCollider != null)
@@ -455,19 +539,57 @@ namespace FlameAndBlame.Props
                 }
             }
 
-            if (blockFireParticles != null && blockFireParticles.isPlaying)
+            if (dropFallenEmbers)
             {
-                blockFireParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            }
+                Vector3 floorPos = new Vector3(preCollapseCenter.x, 0.05f, preCollapseCenter.z);
+                if (Physics.Raycast(preCollapseCenter + Vector3.up * 0.1f, Vector3.down, out RaycastHit hit, 25f, GameLayers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                {
+                    floorPos = hit.point + Vector3.up * 0.05f;
+                }
 
-            if (charSmokeParticles != null && charSmokeParticles.isPlaying)
-            {
-                charSmokeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            }
+                _fallenEmberPosition = floorPos;
+                _fallenEmberActive = true;
+                fallenEmberPile.transform.position = floorPos;
+                SetFallenEmberActive(true);
+                TintFallenEmberPile(extinguished: false);
 
-            if (wasBurning)
+                if (blockFireParticles != null)
+                {
+                    blockFireParticles.transform.position = floorPos + Vector3.up * 0.06f;
+                    var fireShape = blockFireParticles.shape;
+                    fireShape.scale = new Vector3(0.95f, 0.35f, 0.95f);
+                    if (!blockFireParticles.isPlaying)
+                    {
+                        blockFireParticles.Play();
+                    }
+                }
+
+                if (charSmokeParticles != null)
+                {
+                    charSmokeParticles.transform.position = floorPos + Vector3.up * 0.12f;
+                    var smokeShape = charSmokeParticles.shape;
+                    smokeShape.scale = new Vector3(0.95f, 0.35f, 0.95f);
+                }
+            }
+            else
             {
-                _fireRegistry?.NotifyFireStateChanged(this, extinguishedNow: true);
+                _isBurning = false;
+                _fireIntensity = 0f;
+
+                if (blockFireParticles != null && blockFireParticles.isPlaying)
+                {
+                    blockFireParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+
+                if (charSmokeParticles != null && charSmokeParticles.isPlaying)
+                {
+                    charSmokeParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                }
+
+                if (wasBurning)
+                {
+                    _fireRegistry?.NotifyFireStateChanged(this, extinguishedNow: true);
+                }
             }
 
             DropStandingRescueTargets();
@@ -477,7 +599,7 @@ namespace FlameAndBlame.Props
                 breakParticles.Play();
             }
 
-            LaunchDebris(impulseDir);
+            LaunchDebris(impulseDir, dropFallenEmbers);
 
             BlameCategory category = (kind == StructureBlockKind.Barricade || kind == StructureBlockKind.WoodenDoor)
                 ? BlameCategory.Barricade
@@ -531,7 +653,7 @@ namespace FlameAndBlame.Props
             }
         }
 
-        private void LaunchDebris(Vector3 impulseDir)
+        private void LaunchDebris(Vector3 impulseDir, bool charred = false)
         {
             if (debrisPieces == null || debrisPieces.Length == 0)
             {
@@ -548,6 +670,18 @@ namespace FlameAndBlame.Props
                 if (rb == null)
                 {
                     continue;
+                }
+
+                if (charred && _propBlock != null)
+                {
+                    MeshRenderer mr = rb.GetComponent<MeshRenderer>();
+                    if (mr != null)
+                    {
+                        mr.GetPropertyBlock(_propBlock);
+                        _propBlock.SetColor(BaseColorId, new Color(0.14f, 0.10f, 0.09f, 1f));
+                        _propBlock.SetColor(EmissionColorId, new Color(0.75f, 0.18f, 0.02f, 1f));
+                        mr.SetPropertyBlock(_propBlock);
+                    }
                 }
 
                 rb.linearVelocity = Vector3.zero;
@@ -600,6 +734,45 @@ namespace FlameAndBlame.Props
             }
         }
 
+        private void SetFallenEmberActive(bool active)
+        {
+            if (fallenEmberPile != null)
+            {
+                fallenEmberPile.SetActive(active);
+            }
+
+            if (fallenEmberCollider != null)
+            {
+                fallenEmberCollider.enabled = active;
+            }
+        }
+
+        private void TintFallenEmberPile(bool extinguished)
+        {
+            if (fallenEmberPile == null || _propBlock == null)
+            {
+                return;
+            }
+
+            MeshRenderer[] renderers = fallenEmberPile.GetComponentsInChildren<MeshRenderer>(true);
+            Color baseCol = extinguished ? new Color(0.08f, 0.08f, 0.08f, 1f) : new Color(0.14f, 0.10f, 0.09f, 1f);
+            Color emission = extinguished ? Color.black : new Color(1.1f, 0.28f, 0.03f, 1f);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer r = renderers[i];
+                if (r == null)
+                {
+                    continue;
+                }
+
+                r.GetPropertyBlock(_propBlock);
+                _propBlock.SetColor(BaseColorId, baseCol);
+                _propBlock.SetColor(EmissionColorId, emission);
+                r.SetPropertyBlock(_propBlock);
+            }
+        }
+
         private void UpdateVisualTint()
         {
             if (intactRenderers == null || _propBlock == null)
@@ -608,16 +781,20 @@ namespace FlameAndBlame.Props
             }
 
             float t = Heat01;
-            Color charColor = new Color(0.12f, 0.09f, 0.08f, 1f);
+            float charBlend = State == StructureState.CharredFragile
+                ? Mathf.Lerp(0.75f, 1.0f, Mathf.Clamp01(_charredBurnTimer / Mathf.Max(0.1f, autoCollapseDuration)))
+                : (_isBurning ? Mathf.Max(0.45f, _burnThroughProgress * 0.75f) : (t > 0.15f ? Mathf.Clamp01((t - 0.15f) / 0.85f) * 0.45f : 0f));
+            Color charColor = new Color(0.08f, 0.07f, 0.07f, 1f);
+            float pulse = 0.78f + 0.34f * Mathf.Sin(Time.time * 7.5f);
             Color emission;
             if (State == StructureState.CharredFragile || _isBurning)
             {
-                emission = new Color(1.2f, 0.30f, 0.04f, 1f);
+                emission = new Color(1.15f, 0.30f, 0.04f, 1f) * pulse;
             }
             else if (t >= 0.4f)
             {
                 float emberT = Mathf.Clamp01((t - 0.4f) / 0.6f);
-                emission = Color.Lerp(new Color(0.20f, 0.04f, 0.0f, 1f), new Color(1.0f, 0.24f, 0.03f, 1f), emberT);
+                emission = Color.Lerp(new Color(0.20f, 0.04f, 0.0f, 1f), new Color(1.0f, 0.24f, 0.03f, 1f), emberT) * pulse;
             }
             else
             {
@@ -634,7 +811,7 @@ namespace FlameAndBlame.Props
 
                 Color baseCol = (_baseColors != null && i < _baseColors.Length) ? _baseColors[i] : Color.white;
                 r.GetPropertyBlock(_propBlock);
-                _propBlock.SetColor(BaseColorId, Color.Lerp(baseCol, charColor, t));
+                _propBlock.SetColor(BaseColorId, Color.Lerp(baseCol, charColor, charBlend));
                 _propBlock.SetColor(EmissionColorId, emission);
                 r.SetPropertyBlock(_propBlock);
             }
