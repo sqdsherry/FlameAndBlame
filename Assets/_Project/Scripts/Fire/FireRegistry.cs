@@ -71,14 +71,7 @@ namespace FlameAndBlame.Fire
                     active++;
                 }
 
-                if (target is FireNode node)
-                {
-                    if (node.HasEverBurned)
-                    {
-                        total++;
-                    }
-                }
-                else if (!target.IsExtinguished)
+                if (target.HasEverBurned)
                 {
                     total++;
                 }

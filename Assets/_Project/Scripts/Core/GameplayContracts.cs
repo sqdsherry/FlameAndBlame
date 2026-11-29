@@ -136,6 +136,7 @@ namespace FlameAndBlame.Core
         Vector3 Position { get; }
         bool IsBurning { get; }
         bool IsExtinguished { get; }
+        bool HasEverBurned { get; }
         float Intensity { get; }
     }
 

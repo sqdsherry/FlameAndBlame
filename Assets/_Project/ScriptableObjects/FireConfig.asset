@@ -18,10 +18,10 @@ MonoBehaviour:
   spreadRadius: 3.2
   spreadInterval: 4
   spreadIntensityThreshold: 0.65
-  maxActiveFires: 12
-  heatTransferRadius: 4.2
-  heatTransferInterval: 0.6
-  heatPerSecondToNeighbors: 0.22
-  waterCoolingRate: 0.9
-  passiveCoolingRate: 0.06
+  maxActiveFires: 14
+  heatTransferRadius: 5.2
+  heatTransferInterval: 0.5
+  heatPerSecondToNeighbors: 0.28
+  waterCoolingRate: 1
+  passiveCoolingRate: 0.05
   extinguishedImmunityDuration: 40
