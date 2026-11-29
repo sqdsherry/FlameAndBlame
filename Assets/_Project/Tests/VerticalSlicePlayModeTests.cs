@@ -98,7 +98,9 @@ namespace FlameAndBlame.Tests
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             FireNode targetFire = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
-                .FirstOrDefault(f => f.IsBurning && f.Position.y < 1.5f)
+                .FirstOrDefault(f => f.name == "FireNode_1" && f.IsBurning)
+                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
+                    .FirstOrDefault(f => f.IsBurning && f.Position.y < 1.5f && f.Position.z < 5.0f)
                 ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First(f => f.IsBurning);
 
             motor.GetComponent<CharacterController>().enabled = false;
