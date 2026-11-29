@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using FlameAndBlame.Core;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using Zenject;
 
@@ -47,10 +48,14 @@ namespace FlameAndBlame.UI
 
         private float _damagePopTimer;
         private int _lastTotalDollars;
+        private int _lastEarnedDollars;
+        private int _lastPaycheckDollars;
         private int _lastRescuedCount;
         private int _lastRescueTotal;
         private float _lastPressure;
         private int _activeBracketCount;
+        private bool _hasShownDebtToast;
+        private bool _cleanCaptureHud;
 
         [Inject]
         public void Construct(
@@ -96,6 +101,7 @@ namespace FlameAndBlame.UI
                 _signalBus.Subscribe<AllObjectivesCompletedSignal>(HandleAllObjectivesCompleted);
                 _signalBus.Subscribe<ToolEquippedSignal>(HandleToolEquipped);
                 _signalBus.Subscribe<BlameIncidentRecordedSignal>(HandleBlameIncidentRecorded);
+                _signalBus.Subscribe<PaycheckChangedSignal>(HandlePaycheckChanged);
             }
 
             if (_fireRegistry != null)
@@ -110,17 +116,25 @@ namespace FlameAndBlame.UI
                 UpdateRescuedText(_lastRescuedCount, _lastRescueTotal);
             }
 
-            if (_damageService != null)
+            if (_blameService != null)
+            {
+                _lastTotalDollars = _blameService.TotalDamageDollars;
+                _lastEarnedDollars = _blameService.TotalEarnedDollars;
+                _lastPaycheckDollars = _blameService.ShiftPaycheckDollars;
+                UpdatePaycheckText(_lastPaycheckDollars);
+            }
+            else if (_damageService != null)
             {
                 _lastTotalDollars = _damageService.TotalDamageDollars;
-                UpdateDamageText(_lastTotalDollars);
+                _lastPaycheckDollars = -_lastTotalDollars;
+                UpdatePaycheckText(_lastPaycheckDollars);
             }
 
             UpdatePressureUi(0f);
 
             if (controlsHintText != null)
             {
-                controlsHintText.text = "[1] Hose  [2] Axe  |  [LMB] Spray / Chop  |  [Space] Jet-Jump  |  [E] Carry / Throw / Grab  |  [G] Drop Hose  |  [R] Restart  |  [Esc] Cursor";
+                controlsHintText.text = "[1] Hose  [2] Axe  |  [LMB] Spray / Chop  |  [Space] Jet-Jump  |  [E] Carry / Throw / Grab  |  [G] Drop Hose  |  [F9] Clean HUD  |  [R] Restart  |  [Esc] Cursor";
             }
         }
 
@@ -136,16 +150,32 @@ namespace FlameAndBlame.UI
                 _signalBus.TryUnsubscribe<AllObjectivesCompletedSignal>(HandleAllObjectivesCompleted);
                 _signalBus.TryUnsubscribe<ToolEquippedSignal>(HandleToolEquipped);
                 _signalBus.TryUnsubscribe<BlameIncidentRecordedSignal>(HandleBlameIncidentRecorded);
+                _signalBus.TryUnsubscribe<PaycheckChangedSignal>(HandlePaycheckChanged);
             }
         }
 
         private void Update()
         {
+            if (Keyboard.current != null && Keyboard.current.f9Key.wasPressedThisFrame)
+            {
+                _cleanCaptureHud = !_cleanCaptureHud;
+                if (controlsHintText != null)
+                {
+                    controlsHintText.gameObject.SetActive(!_cleanCaptureHud);
+                }
+            }
+
             if (_damagePopTimer > 0f && damageText != null)
             {
                 _damagePopTimer = Mathf.Max(0f, _damagePopTimer - Time.deltaTime * 4f);
                 float scale = 1f + _damagePopTimer * 0.28f;
                 damageText.rectTransform.localScale = Vector3.one * scale;
+            }
+
+            if (_lastPaycheckDollars < 0 && damageText != null)
+            {
+                float pulse = Mathf.PingPong(Time.time * 5f, 1f);
+                damageText.color = Color.Lerp(new Color(1f, 0.22f, 0.2f), new Color(1f, 0.65f, 0.55f), pulse);
             }
 
             if (pressureLabelText != null && _lastPressure >= 0.8f)
@@ -339,12 +369,61 @@ namespace FlameAndBlame.UI
         private void HandleDamageAdded(DamageAddedSignal signal)
         {
             _lastTotalDollars = signal.TotalDollars;
-            UpdateDamageText(signal.TotalDollars);
+            if (_blameService == null)
+            {
+                _lastPaycheckDollars = -_lastTotalDollars;
+                UpdatePaycheckText(_lastPaycheckDollars);
+            }
             _damagePopTimer = 1f;
 
             if (victoryBannerRoot != null && victoryBannerRoot.activeSelf)
             {
                 RefreshVictorySummary();
+            }
+        }
+
+        private void HandlePaycheckChanged(PaycheckChangedSignal signal)
+        {
+            _lastPaycheckDollars = signal.PaycheckDollars;
+            _lastEarnedDollars = signal.EarnedDollars;
+            _lastTotalDollars = signal.DamageDollars;
+            UpdatePaycheckText(_lastPaycheckDollars);
+            _damagePopTimer = 1f;
+
+            if (!_hasShownDebtToast && _lastPaycheckDollars < 0)
+            {
+                _hasShownDebtToast = true;
+                PushToast("BUDGET EXCEEDED! YOU ARE PAYING FOR THIS!", new Color(1f, 0.25f, 0.2f, 1f), 4.5f);
+            }
+
+            if (victoryBannerRoot != null && victoryBannerRoot.activeSelf)
+            {
+                RefreshVictorySummary();
+            }
+        }
+
+        private void PushToast(string message, Color color, float duration)
+        {
+            if (blameToastTexts == null || blameToastTexts.Length == 0)
+            {
+                return;
+            }
+
+            for (int i = Mathf.Min(blameToastTexts.Length, _toastTimers.Length) - 1; i > 0; i--)
+            {
+                if (blameToastTexts[i] != null && blameToastTexts[i - 1] != null)
+                {
+                    blameToastTexts[i].text = blameToastTexts[i - 1].text;
+                    blameToastTexts[i].color = blameToastTexts[i - 1].color;
+                }
+                _toastTimers[i] = _toastTimers[i - 1];
+            }
+
+            if (blameToastTexts[0] != null)
+            {
+                blameToastTexts[0].text = message;
+                blameToastTexts[0].color = color;
+                _toastTimers[0] = duration;
             }
         }
 
@@ -395,13 +474,12 @@ namespace FlameAndBlame.UI
                 }
             }
 
-            _receiptSb.AppendLine($"TOTAL BLAME: ${_lastTotalDollars:N0}");
-            string verdict = _lastTotalDollars >= 2500
-                ? "Verdict: Certified Demolition Squad!"
-                : _lastTotalDollars >= 800
-                    ? "Verdict: Mostly Heroic (Minor Lawsuits Pending)"
-                    : "Verdict: Suspiciously Careful Firefighter";
-            _receiptSb.AppendLine(verdict);
+            _receiptSb.AppendLine($"EARNED (Rescues/Fires): +${_lastEarnedDollars:N0}");
+            _receiptSb.AppendLine($"DAMAGE DEDUCTIONS: -${_lastTotalDollars:N0}");
+            string paycheckLine = _lastPaycheckDollars < 0
+                ? $"FINAL PAYCHECK: -${Mathf.Abs(_lastPaycheckDollars):N0} (YOU OWE THE CITY!)"
+                : $"FINAL PAYCHECK: +${_lastPaycheckDollars:N0} (IN BUDGET!)";
+            _receiptSb.AppendLine(paycheckLine);
             _receiptSb.Append("Press [R] to Cause More Chaos");
 
             victorySummaryText.text = _receiptSb.ToString();
@@ -423,11 +501,27 @@ namespace FlameAndBlame.UI
             }
         }
 
-        private void UpdateDamageText(int dollars)
+        private void UpdatePaycheckText(int paycheckDollars)
         {
-            if (damageText != null)
+            if (damageText == null)
             {
-                damageText.text = $"Damage: ${dollars:N0}";
+                return;
+            }
+
+            if (paycheckDollars >= 200)
+            {
+                damageText.text = $"PAYCHECK: +${paycheckDollars:N0} [HERO BONUS]";
+                damageText.color = new Color(0.45f, 1f, 0.52f);
+            }
+            else if (paycheckDollars >= 0)
+            {
+                damageText.text = $"PAYCHECK: +${paycheckDollars:N0} [CAREFUL...]";
+                damageText.color = new Color(1f, 0.86f, 0.28f);
+            }
+            else
+            {
+                damageText.text = $"PAYCHECK: -${Mathf.Abs(paycheckDollars):N0} [IN DEBT — FIRED!]";
+                damageText.color = new Color(1f, 0.22f, 0.2f);
             }
         }
 

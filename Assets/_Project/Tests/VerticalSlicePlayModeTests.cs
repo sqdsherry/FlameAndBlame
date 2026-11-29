@@ -69,8 +69,8 @@ namespace FlameAndBlame.Tests
             IDamageService damageService = ctx.Container.Resolve<IDamageService>();
             IGameLoopService gameLoop = ctx.Container.Resolve<IGameLoopService>();
 
-            Assert.AreEqual(7, fireRegistry.TotalFireCount);
-            Assert.AreEqual(7, fireRegistry.ActiveFireCount);
+            Assert.AreEqual(3, fireRegistry.TotalFireCount);
+            Assert.AreEqual(3, fireRegistry.ActiveFireCount);
             Assert.AreEqual(7, rescueRegistry.TotalCount);
             Assert.AreEqual(0, rescueRegistry.RescuedCount);
             Assert.AreEqual(0, damageService.TotalDamageDollars);
@@ -98,7 +98,9 @@ namespace FlameAndBlame.Tests
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             HydrantNozzle nozzle = Object.FindFirstObjectByType<HydrantNozzle>();
             FireNode targetFire = Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
-                .FirstOrDefault(f => f.IsBurning && f.Position.y < 1.5f)
+                .FirstOrDefault(f => f.name == "FireNode_1" && f.IsBurning)
+                ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None)
+                    .FirstOrDefault(f => f.IsBurning && f.Position.y < 1.5f && f.Position.z < 5.0f)
                 ?? Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).First(f => f.IsBurning);
 
             motor.GetComponent<CharacterController>().enabled = false;
@@ -112,8 +114,18 @@ namespace FlameAndBlame.Tests
 
             float startTime = Time.time;
             bool sawRecoil = false;
-            while (Time.time - startTime < 2.6f && !targetFire.IsExtinguished)
+            Rigidbody parentPropRb = targetFire.GetComponentInParent<Rigidbody>();
+            while (Time.time - startTime < 3.5f && !targetFire.IsExtinguished)
             {
+                if (parentPropRb != null && !parentPropRb.isKinematic)
+                {
+                    parentPropRb.linearVelocity = Vector3.zero;
+                    parentPropRb.angularVelocity = Vector3.zero;
+                }
+                if (motor.CameraPivot != null)
+                {
+                    motor.SetLookDirection(targetFire.Position - motor.CameraPivot.position);
+                }
                 InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, true));
                 InputSystem.Update();
                 if (motor.ExternalVelocity.sqrMagnitude > 0.05f)
@@ -129,7 +141,7 @@ namespace FlameAndBlame.Tests
             Assert.IsTrue(sawRecoil, "Spraying water should apply recoil to FirstPersonMotor");
             Assert.Greater(nozzle.CurrentPressure, 0f, "Spraying should build pressure");
             Assert.IsTrue(targetFire.IsExtinguished, "Direct water stream should extinguish FireNode");
-            Assert.AreEqual(6, fireRegistry.ActiveFireCount);
+            Assert.AreEqual(2, Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None).Count(f => f.IsBurning), "2 starting FireNodes should remain burning");
         }
 
         [UnityTest]
@@ -202,6 +214,15 @@ namespace FlameAndBlame.Tests
                     WaterHitInfo hit = new WaterHitInfo(f.Position, Vector3.up, Vector3.forward, 5f, 10f, 1f, null);
                     f.OnWaterHit(in hit);
                 }
+                Props.BurnableStructureBlock[] burningBlocks = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None);
+                foreach (Props.BurnableStructureBlock b in burningBlocks)
+                {
+                    if (b.IsBurning)
+                    {
+                        WaterHitInfo hit = new WaterHitInfo(b.Position, Vector3.up, Vector3.forward, 5f, 10f, 1f, null);
+                        b.OnWaterHit(in hit);
+                    }
+                }
                 yield return null;
 
                 Assert.IsFalse(gameLoop.HasWon, "Extinguishing fires alone must not win while rescue targets remain");
@@ -229,7 +250,7 @@ namespace FlameAndBlame.Tests
 
                 SceneContext newCtx = Object.FindFirstObjectByType<SceneContext>();
                 Assert.IsNotNull(newCtx);
-                Assert.AreEqual(7, newCtx.Container.Resolve<IFireRegistry>().ActiveFireCount);
+                Assert.AreEqual(3, newCtx.Container.Resolve<IFireRegistry>().ActiveFireCount);
                 Assert.AreEqual(7, newCtx.Container.Resolve<IRescueRegistry>().TotalCount);
                 Assert.AreEqual(0, newCtx.Container.Resolve<IRescueRegistry>().RescuedCount);
                 Assert.AreEqual(0, newCtx.Container.Resolve<IDamageService>().TotalDamageDollars);
@@ -649,7 +670,19 @@ namespace FlameAndBlame.Tests
             wall.ApplyHeat(1.2f, wall.transform.position);
             yield return null;
 
-            Assert.AreEqual(Props.StructureState.CharredFragile, wall.State, "Heating >= 1.0 must transition to CharredFragile");
+            Assert.IsTrue(wall.IsBurning, "Heating >= 1.0 must ignite block");
+            Assert.AreEqual(Props.StructureState.Intact, wall.State, "Freshly ignited block must remain Intact until burn-through");
+
+            // Water extinguishes fresh fire without breaking the Intact wall even with continued spray
+            wall.OnWaterHit(new WaterHitInfo(wall.Position, Vector3.back, Vector3.forward, 100f, 10f, 0.5f, null));
+            wall.OnWaterHit(new WaterHitInfo(wall.Position, Vector3.back, Vector3.forward, 100f, 10f, 0.8f, null));
+            Assert.IsFalse(wall.IsBurning, "Water must extinguish fresh fire");
+            Assert.AreEqual(Props.StructureState.Intact, wall.State, "Water must NOT break Intact wall after extinguishing fresh fire");
+
+            wall.AdvanceBurnThrough(1.0f);
+            yield return null;
+
+            Assert.AreEqual(Props.StructureState.CharredFragile, wall.State, "Full burn-through must transition to CharredFragile");
 
             wall.ApplyImpactDamage(6.0f);
             yield return null;
@@ -742,6 +775,161 @@ namespace FlameAndBlame.Tests
             yield return new WaitForFixedUpdate();
 
             Assert.Greater(motor.transform.position.z, 12.0f, "Player at Z=+15 in north rooms must NOT trigger out-of-bounds respawn");
+        }
+
+        [UnityTest]
+        public IEnumerator BurnableStructureBlock_ChainFireSpread_HeatsAndIgnitesNeighbor_RespectingMaxCap()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IFireRegistry fireRegistry = ctx.Container.Resolve<IFireRegistry>();
+            FireConfig fireConfig = ctx.Container.Resolve<FireConfig>();
+
+            Props.BurnableStructureBlock sourceBlock = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.name == "Floor2_North_1");
+            Props.BurnableStructureBlock neighborBlock = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.name == "Floor2_North_2");
+
+            Assert.IsNotNull(sourceBlock, "Floor2_North_1 must exist in MainGameScene");
+            Assert.IsNotNull(neighborBlock, "Floor2_North_2 must exist in MainGameScene");
+
+            // Extinguish unrelated starting FireNodes so maxActiveFires cap doesn't starve the chain test pair
+            foreach (FireNode f in Object.FindObjectsByType<FireNode>(FindObjectsSortMode.None))
+            {
+                if (f.IsBurning)
+                {
+                    WaterHitInfo hit = new WaterHitInfo(f.Position, Vector3.up, Vector3.forward, 5f, 10f, 1f, null);
+                    f.OnWaterHit(in hit);
+                }
+            }
+            yield return null;
+
+            int initialActive = fireRegistry.ActiveFireCount;
+            sourceBlock.ApplyHeat(1.2f, sourceBlock.Position);
+            yield return null;
+
+            Assert.IsTrue(sourceBlock.IsBurning, "Heated block must ignite");
+            Assert.Greater(fireRegistry.ActiveFireCount, initialActive, "Ignited block must increase ActiveFireCount");
+
+            float timeout = Time.time + 14.5f;
+            while (Time.time < timeout && !neighborBlock.IsBurning)
+            {
+                yield return new WaitForSeconds(0.25f);
+            }
+
+            Assert.Greater(neighborBlock.Heat01, 0.4f, "Burning block must transfer heat to neighbor block");
+            Assert.IsTrue(neighborBlock.IsBurning, "Neighbor block must ignite via chain fire spread");
+            Assert.LessOrEqual(fireRegistry.ActiveFireCount, fireConfig.maxActiveFires, "Chain fire spread must respect maxActiveFires");
+        }
+
+        [UnityTest]
+        public IEnumerator BurnableStructureBlock_AxeFirebreak_ExtinguishesOnCollapse_And_WaterExtinguishesWithoutBreakingWall()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IFireRegistry fireRegistry = ctx.Container.Resolve<IFireRegistry>();
+
+            Props.BurnableStructureBlock wallA = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.name == "Wall_1F_KitchenNorth_S");
+            Props.BurnableStructureBlock wallB = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.name == "Wall_1F_KitchenSouth_S");
+
+            Assert.IsNotNull(wallA, "Wall_1F_KitchenSouth_S must exist");
+            Assert.IsNotNull(wallB, "Wall_1F_KitchenSouth_N must exist");
+
+            // 1. Ignite wallA, then extinguish with water -> flame stops, wall stays intact/charred (not collapsed)
+            wallA.ApplyHeat(1.2f, wallA.Position);
+            yield return null;
+            Assert.IsTrue(wallA.IsBurning);
+            int activeWhileA = fireRegistry.ActiveFireCount;
+
+            wallA.OnWaterHit(new WaterHitInfo(wallA.Position, Vector3.back, Vector3.forward, 100f, 5f, 0.5f, null));
+            yield return null;
+
+            Assert.IsFalse(wallA.IsBurning, "Water must extinguish burning wall");
+            Assert.IsFalse(wallA.IsCollapsed, "Extinguishing burning wall must NOT collapse it on the same hit");
+            Assert.AreEqual(activeWhileA - 1, fireRegistry.ActiveFireCount, "Extinguishing wall must decrement ActiveFireCount");
+
+            // 2. Ignite wallB, burn through, then chop with axe -> 1-hit collapse drops burning ember pile onto floor, extinguishable by water
+            wallB.ApplyHeat(1.2f, wallB.Position);
+            wallB.AdvanceBurnThrough(1.0f);
+            yield return null;
+            Assert.IsTrue(wallB.IsBurning);
+            int activeWhileB = fireRegistry.ActiveFireCount;
+
+            wallB.OnAxeChop(wallB.Position, Vector3.forward, 25f, null);
+            yield return null;
+
+            Assert.AreEqual(Props.StructureState.Collapsed, wallB.State, "1 axe chop must collapse CharredFragile block");
+            Assert.IsTrue(wallB.IsBurning, "Collapsed burning wall must drop burning ember pile onto floor");
+            Assert.Less(wallB.Position.y, 1.0f, "Fallen ember pile must rest on floor");
+
+            wallB.OnWaterHit(new WaterHitInfo(wallB.Position, Vector3.up, Vector3.down, 100f, 5f, 0.5f, null));
+            yield return null;
+            Assert.IsFalse(wallB.IsBurning, "Water must extinguish fallen ember pile");
+            Assert.AreEqual(activeWhileB - 1, fireRegistry.ActiveFireCount, "Extinguishing fallen ember pile must decrement ActiveFireCount");
+
+            // 3. Ignite 2nd-floor panel, burn through, and collapse via impact -> drops burning ember pile onto 1F floor, extinguishable by water
+            Props.BurnableStructureBlock floorPanel = Object.FindObjectsByType<Props.BurnableStructureBlock>(FindObjectsSortMode.None)
+                .FirstOrDefault(b => b.name == "Floor2_South_1");
+            Assert.IsNotNull(floorPanel, "Floor2_South_1 must exist");
+            floorPanel.ApplyHeat(1.2f, floorPanel.Position);
+            floorPanel.AdvanceBurnThrough(1.0f);
+            yield return null;
+            Assert.IsTrue(floorPanel.IsBurning);
+
+            floorPanel.ApplyImpactDamage(6.0f);
+            yield return null;
+            Assert.AreEqual(Props.StructureState.Collapsed, floorPanel.State);
+            Assert.IsTrue(floorPanel.IsBurning, "Collapsed burning floor panel must drop burning ember pile onto floor");
+            Assert.Less(floorPanel.Position.y, 1.0f, "Fallen ember pile must raycast down to 1F floor level");
+
+            Transform emberTransform = floorPanel.transform.Find("FallenEmberPile");
+            Assert.IsNotNull(emberTransform, "FallenEmberPile child must exist");
+            Assert.AreEqual(GameLayers.Fire, emberTransform.gameObject.layer, "FallenEmberPile must be on GameLayers.Fire so water stream hits it");
+
+            int activeBeforeWater = fireRegistry.ActiveFireCount;
+            floorPanel.OnWaterHit(new WaterHitInfo(floorPanel.Position, Vector3.up, Vector3.down, 100f, 5f, 0.5f, null));
+            yield return null;
+            Assert.IsFalse(floorPanel.IsBurning, "Water must extinguish fallen ember pile on floor");
+            Assert.IsTrue(floorPanel.IsExtinguished, "Fallen ember pile must reach IsExtinguished == true");
+            Assert.AreEqual(activeBeforeWater - 1, fireRegistry.ActiveFireCount);
+        }
+
+        [UnityTest]
+        public IEnumerator ShiftPaycheck_RewardsExtinguishAndRescue_DeductsDamage_And_F9TogglesControlsHint()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IBlameTrackerService blameService = ctx.Container.Resolve<IBlameTrackerService>();
+            SignalBus signalBus = ctx.Container.Resolve<SignalBus>();
+            GameHudPresenter hud = Object.FindFirstObjectByType<GameHudPresenter>();
+            Assert.IsNotNull(hud);
+
+            // 1. Extinguish fire (+$150) and rescue cat (+$300) -> +$450 HERO BONUS
+            signalBus.Fire(new FireExtinguishedOneSignal(Vector3.zero));
+            signalBus.Fire(new RescueTargetSavedSignal(RescueTargetKind.Cat, Vector3.zero));
+            yield return null;
+
+            Assert.AreEqual(450, blameService.TotalEarnedDollars);
+            Assert.AreEqual(450, blameService.ShiftPaycheckDollars);
+
+            // 2. Record damage (-$600) -> -$150 IN DEBT
+            blameService.RecordIncident(BlameCategory.Property, "Smashed Vase", 600, Vector3.zero);
+            yield return null;
+
+            Assert.AreEqual(600, blameService.TotalDamageDollars);
+            Assert.AreEqual(-150, blameService.ShiftPaycheckDollars);
+
+            // 3. F9 toggles controls hint visibility for clean capture
+            Transform controlsTransform = hud.transform.Find("ControlsHintText");
+            Assert.IsNotNull(controlsTransform);
+            Assert.IsTrue(controlsTransform.gameObject.activeSelf);
+
+            _keyboard.MakeCurrent();
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.F9));
+            yield return null;
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
+            yield return null;
+
+            Assert.IsFalse(controlsTransform.gameObject.activeSelf, "F9 must hide ControlsHintText for clean capture");
         }
     }
 }

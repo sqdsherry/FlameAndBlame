@@ -51,6 +51,8 @@ namespace FlameAndBlame.Editor
             public Material TrampolineBlue;
             public Material EvacPadYellow;
             public Material BreakableWood;
+            public Material BurnableWall;
+            public Material BurnableFloor;
             public Material BeaconRed;
             public Material BeaconBlue;
             public Material CatOrange;
@@ -179,6 +181,13 @@ namespace FlameAndBlame.Editor
             EditorUtility.SetDirty(hydrantCfg);
 
             FireConfig fireCfg = CreateOrLoadAsset<FireConfig>($"{SoFolder}/FireConfig.asset");
+            fireCfg.maxActiveFires = 14;
+            fireCfg.heatTransferRadius = 4.6f;
+            fireCfg.heatTransferInterval = 0.75f;
+            fireCfg.heatPerSecondToNeighbors = 0.11f;
+            fireCfg.waterCoolingRate = 1.0f;
+            fireCfg.passiveCoolingRate = 0.04f;
+            fireCfg.extinguishedImmunityDuration = 40f;
             EditorUtility.SetDirty(fireCfg);
             AxeConfig axeCfg = CreateOrLoadAsset<AxeConfig>($"{SoFolder}/AxeConfig.asset");
             EditorUtility.SetDirty(axeCfg);
@@ -236,6 +245,8 @@ namespace FlameAndBlame.Editor
                 TrampolineBlue = CreateOrLoadLitMatWithSmoothness("Mat_TrampolineBlue", new Color(0.14f, 0.62f, 0.94f), 0.55f),
                 EvacPadYellow = CreateUrpLitMat("Mat_EvacPadYellow", new Color(0.88f, 0.82f, 0.16f)),
                 BreakableWood = CreateEmissiveLitMat("Mat_BreakableWood", new Color(0.62f, 0.44f, 0.27f), 0.22f),
+                BurnableWall = CreateEmissiveLitMat("Mat_BurnableWall", new Color(0.92f, 0.90f, 0.85f), 0.25f),
+                BurnableFloor = CreateEmissiveLitMat("Mat_BurnableFloor", new Color(0.76f, 0.74f, 0.69f), 0.25f),
                 BeaconRed = CreateEmissiveLitMat("Mat_BeaconRed", new Color(0.95f, 0.12f, 0.12f), 0.75f),
                 BeaconBlue = CreateEmissiveLitMat("Mat_BeaconBlue", new Color(0.18f, 0.48f, 1.0f), 0.75f),
                 CatOrange = CreateEmissiveLitMat("Mat_CatOrange", new Color(0.96f, 0.54f, 0.16f), 0.35f),
@@ -513,13 +524,19 @@ namespace FlameAndBlame.Editor
             CreateStaticBox(root.transform, "WestTerrace_RailS", new Vector3(-10.75f, 4.35f, 0.1f), new Vector3(2.5f, 0.7f, 0.18f), p.Beam);
             CreateStaticBox(root.transform, "WestTerrace_RailN", new Vector3(-10.75f, 4.35f, 6.4f), new Vector3(2.5f, 0.7f, 0.18f), p.Beam);
 
-            // 4. Exterior / Partitioned North Wall (Z = 9.75) with wide passages (>= 2.0m) into North Wing
+            // 4. Exterior / Partitioned North Wall (Z = 9.75, Z: [9.525..9.975]) with exact edge-to-edge passages
             // 1F: open passage at X = -7.0..-4.8 (Kitchen->North) and X = 5.2..7.2 (Boiler door)
-            CreateStaticBox(root.transform, "Wall_North_1F_W", new Vector3(-9.5f, 2.0f, 9.75f), new Vector3(5.0f, 4.0f, 0.45f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_North_1F_Mid", new Vector3(0.2f, 2.0f, 9.75f), new Vector3(10.0f, 4.0f, 0.45f), p.Wall);
-            CreateStaticBox(root.transform, "Wall_North_1F_E", new Vector3(10.6f, 2.0f, 9.75f), new Vector3(6.8f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_W", new Vector3(-9.5f, 1.9f, 9.75f), new Vector3(5.0f, 3.8f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_KitchenLintel", new Vector3(-5.9f, 3.2f, 9.75f), new Vector3(2.2f, 1.2f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_Pillar", new Vector3(-4.6f, 1.9f, 9.75f), new Vector3(0.4f, 3.8f, 0.45f), p.Beam);
+            BuildBurnableStructureBlock(root.transform, "BurnableWall_North1F_W", StructureBlockKind.PartitionWall, false, new Vector3(-2.8f, 1.9f, 9.75f), new Vector3(3.2f, 3.8f, 0.45f), 1200, "Breached North Wall", p);
+            BuildBurnableStructureBlock(root.transform, "BurnableWall_North1F_Mid", StructureBlockKind.PartitionWall, false, new Vector3(0.4f, 1.9f, 9.75f), new Vector3(3.2f, 3.8f, 0.45f), 1200, "Breached North Wall", p);
+            BuildBurnableStructureBlock(root.transform, "BurnableWall_North1F_E", StructureBlockKind.PartitionWall, false, new Vector3(3.6f, 1.9f, 9.75f), new Vector3(3.2f, 3.8f, 0.45f), 1200, "Breached North Wall", p);
+            CreateStaticBox(root.transform, "Wall_North_1F_BoilerLintel", new Vector3(6.2f, 3.2f, 9.75f), new Vector3(2.0f, 1.2f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_1F_E", new Vector3(10.6f, 1.9f, 9.75f), new Vector3(6.8f, 3.8f, 0.45f), p.Wall);
             // 2F: Study doorway at X = -2.2..-0.2 (BurnableDoor_Study)
             CreateStaticBox(root.transform, "Wall_North_2F_W", new Vector3(-7.1f, 6.0f, 9.75f), new Vector3(9.8f, 4.0f, 0.45f), p.Wall);
+            CreateStaticBox(root.transform, "Wall_North_2F_StudyLintel", new Vector3(-1.2f, 7.3f, 9.75f), new Vector3(2.0f, 1.4f, 0.45f), p.Wall);
             CreateStaticBox(root.transform, "Wall_North_2F_E", new Vector3(6.9f, 6.0f, 9.75f), new Vector3(14.2f, 4.0f, 0.45f), p.Wall);
 
             // West Main Wall (X = -9.5): F1 open arch into WestBay (Z = 1.5..5.0), F2 open window onto WestTerrace (Z = 1.8..4.8)
@@ -587,18 +604,32 @@ namespace FlameAndBlame.Editor
             // Low half-partition on F1
             CreateStaticBox(root.transform, "HalfPartition_Living", new Vector3(-4.2f, 0.65f, -0.5f), new Vector3(3.0f, 1.3f, 0.25f), p.Wood);
 
-            // 6. Floor 2 Slabs (Atrium, Bridge, Galleries & 3 BreakableFloorSections)
-            // South Band (Z = -5.0..-0.5)
-            CreateStaticBox(root.transform, "Floor2_South", new Vector3(-2.0f, 3.9f, -2.75f), new Vector3(15.0f, 0.2f, 4.5f), p.Floor);
+            // 6. Floor 2 Structural Beams (strictly below floor slabs: Y = 3.54..3.80, zero Z-fighting) & Modular Burnable Floor Grid (Y = 3.80..4.00)
+            CreateStaticBox(root.transform, "Floor2_Beam_SouthEdge", new Vector3(-2.0f, 3.67f, -0.5f), new Vector3(14.5f, 0.26f, 0.26f), p.Beam);
+            CreateStaticBox(root.transform, "Floor2_Beam_NorthEdge", new Vector3(-2.0f, 3.67f, 5.5f), new Vector3(14.5f, 0.26f, 0.26f), p.Beam);
+            CreateStaticBox(root.transform, "Floor2_Beam_AtriumW", new Vector3(-2.5f, 3.67f, 2.5f), new Vector3(0.26f, 0.26f, 14.0f), p.Beam);
+            CreateStaticBox(root.transform, "Floor2_Beam_AtriumE", new Vector3(2.5f, 3.67f, 2.5f), new Vector3(0.26f, 0.26f, 14.0f), p.Beam);
+            CreateStaticBox(root.transform, "Floor2_Beam_WestMid", new Vector3(-6.0f, 3.67f, 2.5f), new Vector3(0.26f, 0.26f, 14.0f), p.Beam);
+            CreateStaticBox(root.transform, "Floor2_Beam_NorthWing_Mid", new Vector3(-4.0f, 3.67f, 13.5f), new Vector3(15.5f, 0.26f, 0.26f), p.Beam);
+            CreateStaticBox(root.transform, "Floor2_Beam_NorthWing_Study", new Vector3(0.0f, 3.67f, 13.5f), new Vector3(0.26f, 0.26f, 7.5f), p.Beam);
+
+            // South Band (Z = -5.0..-0.5, 5 modular burnable panels)
+            for (int col = 0; col < 5; col++)
+            {
+                float x = -8.0f + col * 3.0f;
+                BuildBurnableStructureBlock(root.transform, $"Floor2_South_{col + 1}", StructureBlockKind.FloorPanel, false, new Vector3(x, 3.9f, -2.75f), new Vector3(3.0f, 0.2f, 4.5f), 1800, "Collapsed South Floor", p);
+            }
 
             // Middle Band (Z = -0.5..+5.5)
             CreateStaticBox(root.transform, "Floor2_Mid_FarW", new Vector3(-8.5f, 3.9f, 2.5f), new Vector3(2.0f, 0.2f, 6.0f), p.Floor);
             CreateStaticBox(root.transform, "Floor2_Mid_W_South", new Vector3(-6.0f, 3.9f, 0.25f), new Vector3(3.0f, 0.2f, 1.5f), p.Floor);
             CreateStaticBox(root.transform, "Floor2_Mid_W_North", new Vector3(-6.0f, 3.9f, 4.75f), new Vector3(3.0f, 0.2f, 1.5f), p.Floor);
-            CreateStaticBox(root.transform, "Floor2_AtriumWalk_W", new Vector3(-3.5f, 3.9f, 2.5f), new Vector3(2.0f, 0.2f, 6.0f), p.Floor);
+            BuildBurnableStructureBlock(root.transform, "Floor2_AtriumWalk_W_S", StructureBlockKind.FloorPanel, false, new Vector3(-3.5f, 3.9f, 1.0f), new Vector3(2.0f, 0.2f, 3.0f), 1600, "Collapsed Atrium Walk", p);
+            BuildBurnableStructureBlock(root.transform, "Floor2_AtriumWalk_W_N", StructureBlockKind.FloorPanel, false, new Vector3(-3.5f, 3.9f, 4.0f), new Vector3(2.0f, 0.2f, 3.0f), 1600, "Collapsed Atrium Walk", p);
             CreateStaticBox(root.transform, "Floor2_BridgeFlank_W", new Vector3(-2.0f, 3.9f, 2.4f), new Vector3(1.0f, 0.2f, 2.8f), p.Floor);
             CreateStaticBox(root.transform, "Floor2_BridgeFlank_E", new Vector3(2.0f, 3.9f, 2.4f), new Vector3(1.0f, 0.2f, 2.8f), p.Floor);
-            CreateStaticBox(root.transform, "Floor2_AtriumWalk_E", new Vector3(4.0f, 3.9f, 2.5f), new Vector3(3.0f, 0.2f, 6.0f), p.Floor);
+            BuildBurnableStructureBlock(root.transform, "Floor2_AtriumWalk_E_S", StructureBlockKind.FloorPanel, false, new Vector3(4.0f, 3.9f, 1.0f), new Vector3(3.0f, 0.2f, 3.0f), 1600, "Collapsed Atrium Walk", p);
+            BuildBurnableStructureBlock(root.transform, "Floor2_AtriumWalk_E_N", StructureBlockKind.FloorPanel, false, new Vector3(4.0f, 3.9f, 4.0f), new Vector3(3.0f, 0.2f, 3.0f), 1600, "Collapsed Atrium Walk", p);
 
             // Atrium railings along bridge & edges (visual + low guard)
             CreateStaticBox(root.transform, "BridgeRail_S_L", new Vector3(-2.0f, 4.35f, 1.05f), new Vector3(1.0f, 0.7f, 0.1f), p.Beam);
@@ -606,35 +637,43 @@ namespace FlameAndBlame.Editor
             CreateStaticBox(root.transform, "BridgeRail_N_L", new Vector3(-2.0f, 4.35f, 3.75f), new Vector3(1.0f, 0.7f, 0.1f), p.Beam);
             CreateStaticBox(root.transform, "BridgeRail_N_R", new Vector3(2.0f, 4.35f, 3.75f), new Vector3(1.0f, 0.7f, 0.1f), p.Beam);
 
-            // North Band (Z = +5.5..+9.5)
-            CreateStaticBox(root.transform, "Floor2_North", new Vector3(-2.0f, 3.9f, 7.5f), new Vector3(15.0f, 0.2f, 4.0f), p.Floor);
+            // North Band (Z = +5.5..+9.5, 5 modular burnable panels)
+            for (int col = 0; col < 5; col++)
+            {
+                float x = -8.0f + col * 3.0f;
+                BuildBurnableStructureBlock(root.transform, $"Floor2_North_{col + 1}", StructureBlockKind.FloorPanel, false, new Vector3(x, 3.9f, 7.5f), new Vector3(3.0f, 0.2f, 4.0f), 1800, "Collapsed North Gallery", p);
+            }
 
             // East Wing Floor 2 (X = +5.5..+11.5, Z = -2.0..+9.5)
             CreateStaticBox(root.transform, "Floor2_EastWing_S", new Vector3(8.5f, 3.9f, -0.5f), new Vector3(6.0f, 0.2f, 3.0f), p.Floor);
-            CreateStaticBox(root.transform, "Floor2_EastWing_HoleS", new Vector3(7.0f, 3.9f, 1.75f), new Vector3(3.0f, 0.2f, 1.5f), p.Floor);
-            CreateStaticBox(root.transform, "Floor2_EastWing_HoleN", new Vector3(7.0f, 3.9f, 5.95f), new Vector3(3.0f, 0.2f, 0.9f), p.Floor);
+            BuildBurnableStructureBlock(root.transform, "Floor2_EastWing_HoleS", StructureBlockKind.FloorPanel, false, new Vector3(7.0f, 3.9f, 1.75f), new Vector3(3.0f, 0.2f, 1.5f), 1400, "Collapsed Bedroom Floor", p);
+            BuildBurnableStructureBlock(root.transform, "Floor2_EastWing_HoleN", StructureBlockKind.FloorPanel, false, new Vector3(7.0f, 3.9f, 5.95f), new Vector3(3.0f, 0.2f, 0.9f), 1400, "Collapsed Bedroom Floor", p);
             CreateStaticBox(root.transform, "Floor2_EastWing_Landing", new Vector3(8.5f, 3.9f, 7.95f), new Vector3(6.0f, 0.2f, 3.1f), p.Floor);
 
-            // 7. 3 BreakableFloorSections inside real floor openings
+            // 7. 4 BreakableFloorSections inside real floor openings (Atrium bridge supports Hydro-Parkour breach)
             BuildBurnableStructureBlock(root.transform, "BreakableBridge_Atrium", StructureBlockKind.BridgePlank, true, new Vector3(0.0f, 3.9f, 2.4f), new Vector3(3.0f, 0.2f, 2.8f), 2200, "Collapsed Atrium Bridge", p);
-            BuildBurnableStructureBlock(root.transform, "BreakableFloor_KidsRoom", StructureBlockKind.FloorPanel, true, new Vector3(-6.0f, 3.9f, 2.5f), new Vector3(3.0f, 0.2f, 3.0f), 2400, "Collapsed Kids Room Floor", p);
-            BuildBurnableStructureBlock(root.transform, "BreakableFloor_MasterBedroom", StructureBlockKind.FloorPanel, true, new Vector3(7.0f, 3.9f, 4.0f), new Vector3(3.0f, 0.2f, 3.0f), 2400, "Collapsed Bedroom Floor", p);
-            BuildBurnableStructureBlock(root.transform, "BreakableFloor_StudyToBoiler", StructureBlockKind.FloorPanel, true, new Vector3(5.5f, 3.9f, 13.5f), new Vector3(3.0f, 0.2f, 3.0f), 2600, "Collapsed Study Floor", p);
+            BuildBurnableStructureBlock(root.transform, "BreakableFloor_KidsRoom", StructureBlockKind.FloorPanel, false, new Vector3(-6.0f, 3.9f, 2.5f), new Vector3(3.0f, 0.2f, 3.0f), 2400, "Collapsed Kids Room Floor", p);
+            BuildBurnableStructureBlock(root.transform, "BreakableFloor_MasterBedroom", StructureBlockKind.FloorPanel, false, new Vector3(7.0f, 3.9f, 4.0f), new Vector3(3.0f, 0.2f, 3.0f), 2400, "Collapsed Bedroom Floor", p);
+            BuildBurnableStructureBlock(root.transform, "BreakableFloor_StudyToBoiler", StructureBlockKind.FloorPanel, false, new Vector3(5.5f, 3.9f, 13.5f), new Vector3(3.0f, 0.2f, 3.0f), 2600, "Collapsed Study Floor", p);
 
             // North Expansion Wing (Z = 9.5 .. 17.5, X = -12.0 .. +14.0): Expanded Kitchen/Boiler on 1F, Study + Loft Mezzanine on 2F
             CreateStaticBox(root.transform, "Floor1_NorthWing", new Vector3(1.0f, -0.25f, 13.5f), new Vector3(26.0f, 0.5f, 8.0f), p.Floor);
-            CreateStaticBox(root.transform, "Floor2_NorthWing_W", new Vector3(-4.0f, 3.9f, 13.5f), new Vector3(16.0f, 0.2f, 8.0f), p.Floor);
+            CreateStaticBox(root.transform, "Floor2_NorthWing_FarW", new Vector3(-8.0f, 3.9f, 13.5f), new Vector3(8.0f, 0.2f, 8.0f), p.Floor);
+            BuildBurnableStructureBlock(root.transform, "Floor2_NorthWing_StudySW", StructureBlockKind.FloorPanel, false, new Vector3(-2.0f, 3.9f, 11.5f), new Vector3(4.0f, 0.2f, 4.0f), 1800, "Collapsed Study Floor", p);
+            BuildBurnableStructureBlock(root.transform, "Floor2_NorthWing_StudyNW", StructureBlockKind.FloorPanel, false, new Vector3(-2.0f, 3.9f, 15.5f), new Vector3(4.0f, 0.2f, 4.0f), 1800, "Collapsed Study Floor", p);
+            BuildBurnableStructureBlock(root.transform, "Floor2_NorthWing_StudySE", StructureBlockKind.FloorPanel, false, new Vector3(2.0f, 3.9f, 11.5f), new Vector3(4.0f, 0.2f, 4.0f), 1800, "Collapsed Study Floor", p);
+            BuildBurnableStructureBlock(root.transform, "Floor2_NorthWing_StudyNE", StructureBlockKind.FloorPanel, false, new Vector3(2.0f, 3.9f, 15.5f), new Vector3(4.0f, 0.2f, 4.0f), 1800, "Collapsed Study Floor", p);
             CreateStaticBox(root.transform, "Floor2_NorthWing_N", new Vector3(5.5f, 3.9f, 16.25f), new Vector3(3.0f, 0.2f, 2.5f), p.Floor);
             CreateStaticBox(root.transform, "Floor2_NorthWing_S", new Vector3(5.5f, 3.9f, 10.75f), new Vector3(3.0f, 0.2f, 2.5f), p.Floor);
             CreateStaticBox(root.transform, "Roof_NorthWing", new Vector3(1.0f, 8.25f, 13.5f), new Vector3(26.4f, 0.5f, 8.4f), p.Beam);
             CreateStaticBox(root.transform, "Wall_NorthWing_N", new Vector3(1.0f, 4.0f, 17.6f), new Vector3(26.4f, 8.0f, 0.45f), p.Wall);
             CreateStaticBox(root.transform, "Wall_NorthWing_W", new Vector3(-12.0f, 4.0f, 13.5f), new Vector3(0.45f, 8.0f, 8.2f), p.Wall);
             CreateStaticBox(root.transform, "Wall_NorthWing_E", new Vector3(14.0f, 4.0f, 13.5f), new Vector3(0.45f, 8.0f, 8.2f), p.Wall);
-            // Side Loft Mezzanine over Boiler Room (Y = 6.2) + ramp (rail leaves Z = 14.7..16.5 open for ramp exit)
-            CreateStaticBox(root.transform, "Loft_Mezzanine_Slab", new Vector3(10.5f, 6.1f, 14.5f), new Vector3(6.2f, 0.2f, 5.2f), p.Floor);
-            CreateStaticBox(root.transform, "Loft_Mezzanine_Rail", new Vector3(7.5f, 6.6f, 13.2f), new Vector3(0.18f, 0.9f, 2.6f), p.Beam);
-            GameObject loftRamp = CreateStaticBox(root.transform, "Loft_Access_Ramp", new Vector3(6.2f, 5.05f, 15.6f), new Vector3(3.4f, 0.2f, 1.8f), p.BreakableWood);
-            loftRamp.transform.localRotation = Quaternion.Euler(0f, 0f, 34f);
+            // Side Loft Mezzanine over Boiler Room (Y = 5.3 -> top 5.4, 2.6m ceiling clearance) + wide ramp
+            CreateStaticBox(root.transform, "Loft_Mezzanine_Slab", new Vector3(10.5f, 5.3f, 14.5f), new Vector3(6.2f, 0.2f, 5.2f), p.Floor);
+            CreateStaticBox(root.transform, "Loft_Mezzanine_Rail", new Vector3(7.5f, 5.8f, 13.2f), new Vector3(0.18f, 0.9f, 2.6f), p.Beam);
+            GameObject loftRamp = CreateStaticBox(root.transform, "Loft_Access_Ramp", new Vector3(6.0f, 4.65f, 15.6f), new Vector3(3.2f, 0.2f, 2.2f), p.BreakableWood);
+            loftRamp.transform.localRotation = Quaternion.Euler(0f, 0f, 26f);
 
             // 8. Interior Stairs Ramp in East Wing (X = 10.0, Z = 0.8..6.2, Y = 0.0..4.0)
             GameObject ramp = CreateStaticBox(root.transform, "InteriorStairsRamp", new Vector3(10.0f, 1.90f, 3.57f), new Vector3(2.4f, 0.25f, 6.75f), p.Counter);
@@ -790,6 +829,12 @@ namespace FlameAndBlame.Editor
             BoxCollider col = blockGo.AddComponent<BoxCollider>();
             col.size = size;
 
+            Material intactMat = kind == StructureBlockKind.PartitionWall
+                ? p.BurnableWall
+                : (kind == StructureBlockKind.FloorPanel || kind == StructureBlockKind.BridgePlank)
+                    ? p.BurnableFloor
+                    : p.BreakableWood;
+
             GameObject visual = GameObject.CreatePrimitive(PrimitiveType.Cube);
             visual.name = "IntactPanel";
             Object.DestroyImmediate(visual.GetComponent<Collider>());
@@ -797,7 +842,7 @@ namespace FlameAndBlame.Editor
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = size;
             MeshRenderer rend = visual.GetComponent<Renderer>() as MeshRenderer;
-            rend.sharedMaterial = p.BreakableWood;
+            rend.sharedMaterial = intactMat;
             visual.layer = GameLayers.Environment;
 
             ParticleSystem charSmokePs = CreateParticleSystem(
@@ -814,6 +859,39 @@ namespace FlameAndBlame.Editor
                 10f,
                 playOnAwake: false,
                 loop: true);
+            var charMain = charSmokePs.main;
+            charMain.maxParticles = 36;
+            var charShape = charSmokePs.shape;
+            charShape.enabled = true;
+            charShape.shapeType = ParticleSystemShapeType.Box;
+            charShape.scale = new Vector3(
+                Mathf.Max(0.45f, size.x * 0.85f),
+                Mathf.Max(0.25f, size.y * 0.65f),
+                Mathf.Max(0.45f, size.z * 0.85f));
+
+            ParticleSystem blockFirePs = CreateParticleSystem(
+                blockGo.transform,
+                "BlockFire",
+                new Vector3(0f, Mathf.Min(0.35f, size.y * 0.15f), 0f),
+                p.SoftParticle,
+                new Color(1.0f, 0.45f, 0.08f, 0.90f),
+                0.42f,
+                0.85f,
+                1.9f,
+                0.55f,
+                26f,
+                26f,
+                playOnAwake: false,
+                loop: true);
+            var fireMain = blockFirePs.main;
+            fireMain.maxParticles = 48;
+            var fireShape = blockFirePs.shape;
+            fireShape.enabled = true;
+            fireShape.shapeType = ParticleSystemShapeType.Box;
+            fireShape.scale = new Vector3(
+                Mathf.Max(0.45f, size.x * 0.85f),
+                Mathf.Max(0.25f, size.y * 0.65f),
+                Mathf.Max(0.45f, size.z * 0.85f));
 
             ParticleSystem breakPs = CreateParticleSystem(
                 blockGo.transform,
@@ -834,7 +912,7 @@ namespace FlameAndBlame.Editor
             emission.rateOverTime = 0f;
             emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 20) });
 
-            Rigidbody[] debris = new Rigidbody[4];
+            Rigidbody[] debris = new Rigidbody[3];
             for (int i = 0; i < debris.Length; i++)
             {
                 GameObject plank = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -858,18 +936,47 @@ namespace FlameAndBlame.Editor
                 debris[i] = rb;
             }
 
+            GameObject emberPile = new GameObject("FallenEmberPile");
+            emberPile.layer = GameLayers.Fire;
+            emberPile.transform.SetParent(blockGo.transform, false);
+            SphereCollider emberCollider = emberPile.AddComponent<SphereCollider>();
+            emberCollider.isTrigger = true;
+            emberCollider.radius = 1.25f;
+            emberCollider.enabled = false;
+            for (int e = 0; e < 3; e++)
+            {
+                GameObject chunk = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                chunk.name = $"EmberChunk_{e + 1}";
+                Object.DestroyImmediate(chunk.GetComponent<Collider>());
+                chunk.layer = GameLayers.WaterIgnore;
+                chunk.transform.SetParent(emberPile.transform, false);
+                float angle = e * 120f * Mathf.Deg2Rad;
+                chunk.transform.localPosition = new Vector3(Mathf.Cos(angle) * 0.22f, 0.04f, Mathf.Sin(angle) * 0.22f);
+                chunk.transform.localRotation = Quaternion.Euler(10f * e, 35f * e, 8f);
+                chunk.transform.localScale = new Vector3(0.45f, 0.14f, 0.28f);
+                chunk.GetComponent<Renderer>().sharedMaterial = p.BreakableWood;
+            }
+            emberPile.SetActive(false);
+
+            float intactHealth = (kind == StructureBlockKind.PartitionWall || kind == StructureBlockKind.FloorPanel)
+                ? 220f
+                : 110f;
+
             BurnableStructureBlock block = blockGo.AddComponent<BurnableStructureBlock>();
             block.ConfigureEditor(
                 kind,
                 waterCanBreakIntact,
-                100f,
+                intactHealth,
                 blameDollars,
                 blameLabel,
                 col,
                 new[] { rend },
                 debris,
                 charSmokePs,
-                breakPs);
+                breakPs,
+                blockFirePs,
+                emberPile,
+                emberCollider);
         }
 
         private static void BuildLadder(MaterialPalette p)
@@ -959,7 +1066,9 @@ namespace FlameAndBlame.Editor
 
         private static void SetLayerRecursiveKeepProps(GameObject root, int defaultEnvLayer)
         {
-            if (root.layer != GameLayers.InteractableProp)
+            if (root.layer != GameLayers.InteractableProp &&
+                root.layer != GameLayers.Fire &&
+                root.layer != GameLayers.WaterIgnore)
             {
                 root.layer = defaultEnvLayer;
             }
@@ -1102,13 +1211,13 @@ namespace FlameAndBlame.Editor
 
             GameObject holdGo = new GameObject("HoldPivot");
             holdGo.layer = GameLayers.WaterIgnore;
-            holdGo.transform.SetParent(pivotGo.transform, false);
+            holdGo.transform.SetParent(camGo.transform, false);
             holdGo.transform.localPosition = new Vector3(0.34f, -0.26f, 0.62f);
             holdPivot = holdGo.transform;
 
             GameObject carryGo = new GameObject("CarryHoldPivot");
             carryGo.layer = GameLayers.WaterIgnore;
-            carryGo.transform.SetParent(pivotGo.transform, false);
+            carryGo.transform.SetParent(camGo.transform, false);
             carryGo.transform.localPosition = new Vector3(-0.38f, -0.32f, 0.85f);
 
             SerializedObject motorSo = new SerializedObject(motor);
@@ -1460,49 +1569,42 @@ namespace FlameAndBlame.Editor
 
         private static void BuildFires(MaterialPalette p)
         {
-            GameObject firesRoot = new GameObject("Fires");
-            Vector3[] startingFirePositions =
-            {
-                // 7 Starting Burning Fires across key rooms
-                new Vector3(0.4f, 0.85f, 1.2f),     // 1. 1F Atrium
-                new Vector3(-7.0f, 1.15f, 5.2f),    // 2. 1F Kitchen
-                new Vector3(8.5f, 0.45f, 13.5f),    // 3. 1F Boiler Room
-                new Vector3(-6.2f, 4.85f, -2.5f),   // 4. 2F Kids Room
-                new Vector3(0.0f, 4.25f, 7.2f),     // 5. 2F North Gallery
-                new Vector3(7.0f, 4.25f, 4.0f),     // 6. 2F Master Bedroom
-                new Vector3(1.5f, 4.25f, 13.5f)     // 7. 2F Study
-            };
+            // Every FireNode and DormantFireSocket is physically parented to a real prop (zero floating fires)
+            AttachFireNodeToProp("Desk_Center", "FireNode_1", new Vector3(0f, 0.85f, 0f), p, dormant: false);
+            AttachFireNodeToProp("Kitchen_Island", "FireNode_2", new Vector3(0f, 0.6f, 0f), p, dormant: false);
+            AttachFireNodeToProp("MasterBedroom_Bed", "FireNode_3", new Vector3(0f, 0.5f, 0f), p, dormant: false);
 
-            for (int i = 0; i < startingFirePositions.Length; i++)
-            {
-                CreateFireNode(firesRoot.transform, $"FireNode_{i + 1}", startingFirePositions[i], p, dormant: false);
-            }
+            AttachFireNodeToProp("LivingRoom_Bookcase", "DormantFireSocket_1", new Vector3(0f, 0.3f, 0f), p, dormant: true);
+            AttachFireNodeToProp("Kids_ToyShelf", "DormantFireSocket_2", new Vector3(0f, 0.3f, 0f), p, dormant: true);
+            AttachFireNodeToProp("Desk_Study", "DormantFireSocket_3", new Vector3(0f, 0.55f, 0f), p, dormant: true);
+            AttachFireNodeToProp("Boiler_HeaterTank", "DormantFireSocket_4", new Vector3(0f, 0.5f, 0f), p, dormant: true);
+        }
 
-            Vector3[] dormantSocketPositions =
-            {
-                // 8 Dormant Sockets (no Light component) that heat up & can ignite if unchecked
-                new Vector3(-6.5f, 0.45f, -2.5f),   // 1. 1F Living Room
-                new Vector3(-3.6f, 0.85f, 2.2f),    // 2. 1F Kitchen Doorway
-                new Vector3(4.8f, 0.85f, 2.5f),     // 3. 1F Stairwell Barricade
-                new Vector3(10.0f, 0.65f, 0.8f),    // 4. 1F East Hall
-                new Vector3(-6.0f, 4.25f, 2.5f),    // 5. 2F Kids Floor Panel
-                new Vector3(0.0f, 4.25f, 2.4f),     // 6. 2F Atrium Bridge
-                new Vector3(10.5f, 6.35f, 14.5f),   // 7. 2F Loft Mezzanine
-                new Vector3(-3.6f, 4.85f, 12.0f)    // 8. 2F North Study Hall
-            };
-
-            for (int i = 0; i < dormantSocketPositions.Length; i++)
-            {
-                CreateFireNode(firesRoot.transform, $"DormantFireSocket_{i + 1}", dormantSocketPositions[i], p, dormant: true);
-            }
+        private static void AttachFireNodeToProp(string propName, string fireName, Vector3 localPos, MaterialPalette p, bool dormant)
+        {
+            GameObject prop = GameObject.Find(propName);
+            Transform parent = prop != null ? prop.transform : null;
+            CreateFireNode(parent, fireName, localPos, p, dormant);
         }
 
         private static void CreateFireNode(Transform parent, string name, Vector3 pos, MaterialPalette p, bool dormant)
         {
             GameObject fireGo = new GameObject(name);
             fireGo.layer = GameLayers.Fire;
-            fireGo.transform.SetParent(parent, false);
-            fireGo.transform.position = pos;
+            if (parent != null)
+            {
+                fireGo.transform.SetParent(parent, false);
+                fireGo.transform.localPosition = pos;
+                Vector3 ps = parent.lossyScale;
+                fireGo.transform.localScale = new Vector3(
+                    ps.x > 0.01f ? 1f / ps.x : 1f,
+                    ps.y > 0.01f ? 1f / ps.y : 1f,
+                    ps.z > 0.01f ? 1f / ps.z : 1f);
+            }
+            else
+            {
+                fireGo.transform.position = pos;
+            }
 
             SphereCollider col = fireGo.AddComponent<SphereCollider>();
             col.isTrigger = true;
@@ -1593,31 +1695,40 @@ namespace FlameAndBlame.Editor
 
         private static void BuildBarricades(Transform envParent, MaterialPalette p)
         {
-            // Burnable Doors, Barricades, and Interior Partitions (total 11 BurnableStructureBlocks with 4 floor/bridge panels)
-            BuildBurnableStructureBlock(envParent, "BurnableDoor_Kitchen", StructureBlockKind.WoodenDoor, false, new Vector3(-3.6f, 1.3f, 2.2f), new Vector3(0.24f, 2.4f, 1.9f), 850, "Smashed Kitchen Door", p);
-            BuildBurnableStructureBlock(envParent, "BurnableBarricade_Stairs", StructureBlockKind.Barricade, false, new Vector3(4.8f, 1.3f, 2.5f), new Vector3(1.9f, 2.4f, 0.24f), 900, "Cleared Stairwell Barricade", p);
-            BuildBurnableStructureBlock(envParent, "BurnableDoor_Boiler", StructureBlockKind.WoodenDoor, false, new Vector3(6.2f, 1.3f, 10.2f), new Vector3(1.9f, 2.4f, 0.24f), 950, "Smashed Boiler Door", p);
-            BuildBurnableStructureBlock(envParent, "BurnableDoor_Study", StructureBlockKind.WoodenDoor, false, new Vector3(-1.2f, 5.3f, 9.75f), new Vector3(1.9f, 2.4f, 0.24f), 950, "Smashed Study Door", p);
+            // Burnable Doors, Barricades, and Interior Partitions (exact edge-to-edge fit, no gaps or Z-fighting)
+            BuildBurnableStructureBlock(envParent, "BurnableDoor_Kitchen", StructureBlockKind.WoodenDoor, false, new Vector3(-3.6f, 1.3f, 2.225f), new Vector3(0.24f, 2.6f, 2.4f), 850, "Smashed Kitchen Door", p);
+            BuildBurnableStructureBlock(envParent, "BurnableBarricade_Stairs", StructureBlockKind.Barricade, false, new Vector3(4.6f, 1.3f, 2.5f), new Vector3(1.8f, 2.6f, 0.24f), 900, "Cleared Stairwell Barricade", p);
+            BuildBurnableStructureBlock(envParent, "BurnableDoor_Boiler", StructureBlockKind.WoodenDoor, false, new Vector3(6.2f, 1.3f, 9.75f), new Vector3(2.0f, 2.6f, 0.24f), 950, "Smashed Boiler Door", p);
+            BuildBurnableStructureBlock(envParent, "BurnableDoor_Study", StructureBlockKind.WoodenDoor, false, new Vector3(-1.2f, 5.3f, 9.75f), new Vector3(2.0f, 2.6f, 0.24f), 950, "Smashed Study Door", p);
 
-            BuildBurnableStructureBlock(envParent, "BurnablePartition_LivingRoom", StructureBlockKind.PartitionWall, false, new Vector3(-6.5f, 1.85f, 0.2f), new Vector3(3.2f, 3.6f, 0.24f), 1400, "Breached Living Room Wall", p);
-            BuildBurnableStructureBlock(envParent, "BurnablePartition_KidsRoom", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 5.85f, 2.2f), new Vector3(0.24f, 3.6f, 2.4f), 1400, "Breached Kids Room Wall", p);
-            BuildBurnableStructureBlock(envParent, "BurnablePartition_MasterBedroom", StructureBlockKind.PartitionWall, false, new Vector3(3.6f, 5.85f, 2.2f), new Vector3(0.24f, 3.6f, 2.4f), 1400, "Breached Bedroom Wall", p);
+            BuildBurnableStructureBlock(envParent, "BurnablePartition_LivingRoom", StructureBlockKind.PartitionWall, false, new Vector3(-5.21f, 1.9f, 0.2f), new Vector3(2.98f, 3.8f, 0.24f), 1400, "Breached Living Room Wall", p);
+            BuildBurnableStructureBlock(envParent, "BurnablePartition_KidsRoom", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 6.0f, 1.15f), new Vector3(0.24f, 4.0f, 3.3f), 1400, "Breached Kids Room Wall", p);
+            BuildBurnableStructureBlock(envParent, "BurnablePartition_MasterBedroom", StructureBlockKind.PartitionWall, false, new Vector3(3.6f, 6.0f, 1.15f), new Vector3(0.24f, 4.0f, 3.3f), 1400, "Breached Bedroom Wall", p);
 
-            // Interior room partitions with doorways (>= 1.8m wide)
+            // Modular Burnable Interior Room Partitions (exact fit between floor/ceiling and outer walls)
             GameObject partitions = new GameObject("RoomPartitions");
             partitions.layer = GameLayers.Environment;
             partitions.transform.SetParent(envParent, false);
 
-            // 1F Kitchen / Living Room divider (West side) with doorway at z = 2.2
-            CreateStaticBox(partitions.transform, "Wall_1F_KitchenNorth", new Vector3(-3.6f, 1.85f, 6.2f), new Vector3(0.24f, 3.7f, 5.2f), p.Wall);
-            CreateStaticBox(partitions.transform, "Wall_1F_KitchenSouth", new Vector3(-3.6f, 1.85f, -1.8f), new Vector3(0.24f, 3.7f, 5.2f), p.Wall);
-            // 1F Stairwell Wing divider (East side) with doorway at x = 4.8
-            CreateStaticBox(partitions.transform, "Wall_1F_StairWest", new Vector3(2.8f, 1.85f, 2.5f), new Vector3(2.0f, 3.7f, 0.24f), p.Wall);
-            // 1F Boiler Room divider
-            CreateStaticBox(partitions.transform, "Wall_1F_BoilerWest", new Vector3(4.2f, 1.85f, 13.5f), new Vector3(0.24f, 3.7f, 7.2f), p.Wall);
-            // 2F Bedroom / Office / Study dividers
-            CreateStaticBox(partitions.transform, "Wall_2F_BedroomEast", new Vector3(-3.6f, 5.85f, 5.8f), new Vector3(0.24f, 3.7f, 5.6f), p.Wall);
-            CreateStaticBox(partitions.transform, "Wall_2F_OfficeWest", new Vector3(3.6f, 5.85f, 5.8f), new Vector3(0.24f, 3.7f, 5.6f), p.Wall);
+            // Door lintels above 1F interior doors (Y = 2.60..3.80)
+            CreateStaticBox(partitions.transform, "Lintel_1F_KitchenDoor", new Vector3(-3.6f, 3.2f, 2.225f), new Vector3(0.24f, 1.2f, 2.4f), p.Wall);
+            CreateStaticBox(partitions.transform, "Lintel_1F_StairBarricade", new Vector3(4.6f, 3.2f, 2.5f), new Vector3(1.8f, 1.2f, 0.24f), p.Wall);
+
+            // 1F Kitchen / Living Room divider (West side, X = -3.6, Z = -4.775..+9.525)
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_KitchenNorth_S", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 1.9f, 4.95f), new Vector3(0.24f, 3.8f, 3.05f), 1100, "Breached Kitchen Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_KitchenNorth_N", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 1.9f, 8.0f), new Vector3(0.24f, 3.8f, 3.05f), 1100, "Breached Kitchen Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_KitchenSouth_N", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 1.9f, -0.425f), new Vector3(0.24f, 3.8f, 2.9f), 1100, "Breached Living Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_KitchenSouth_S", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 1.9f, -3.325f), new Vector3(0.24f, 3.8f, 2.9f), 1100, "Breached Living Wall", p);
+            // 1F Stairwell Wing divider (East side, Z = 2.5, X = 2.5..3.7)
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_StairWest", StructureBlockKind.PartitionWall, false, new Vector3(3.1f, 1.9f, 2.5f), new Vector3(1.2f, 3.8f, 0.24f), 1100, "Breached Stairwell Wall", p);
+            // 1F Boiler Room divider (X = 4.2, Z = 9.975..17.375)
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_BoilerWest_S", StructureBlockKind.PartitionWall, false, new Vector3(4.2f, 1.9f, 11.825f), new Vector3(0.24f, 3.8f, 3.7f), 1200, "Breached Boiler Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_1F_BoilerWest_N", StructureBlockKind.PartitionWall, false, new Vector3(4.2f, 1.9f, 15.525f), new Vector3(0.24f, 3.8f, 3.7f), 1200, "Breached Boiler Wall", p);
+            // 2F Bedroom / Office / Study dividers (Y = 4.00..8.00, Z = 2.8..9.525)
+            BuildBurnableStructureBlock(partitions.transform, "Wall_2F_BedroomEast_S", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 6.0f, 4.475f), new Vector3(0.24f, 4.0f, 3.35f), 1200, "Breached Kids Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_2F_BedroomEast_N", StructureBlockKind.PartitionWall, false, new Vector3(-3.6f, 6.0f, 7.8375f), new Vector3(0.24f, 4.0f, 3.375f), 1200, "Breached Kids Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_2F_OfficeWest_S", StructureBlockKind.PartitionWall, false, new Vector3(3.6f, 6.0f, 4.475f), new Vector3(0.24f, 4.0f, 3.35f), 1200, "Breached Office Wall", p);
+            BuildBurnableStructureBlock(partitions.transform, "Wall_2F_OfficeWest_N", StructureBlockKind.PartitionWall, false, new Vector3(3.6f, 6.0f, 7.8375f), new Vector3(0.24f, 4.0f, 3.375f), 1200, "Breached Office Wall", p);
 
             // Themed room furniture with specific Blame labels
             GameObject furniture = new GameObject("RoomFurniture");
@@ -1653,7 +1764,7 @@ namespace FlameAndBlame.Editor
             // 7 Rescue Targets: 3 Cats, 2 Children, 2 Adults hidden inside rooms behind partitions & doors
             CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Mittens", "Mittens", new Vector3(-8.2f, 0.02f, 6.0f), p.CatOrange, p); // 1F Kitchen behind island
             CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Whiskers", "Whiskers", new Vector3(-10.75f, 4.02f, 3.25f), p.CatTuxedo, p); // 2F West Terrace
-            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Shadow", "Shadow", new Vector3(11.0f, 6.22f, 15.2f), p.CatTuxedo, p); // 2F Loft Mezzanine
+            CreateCatRescueTarget(rescueRoot.transform, "Rescue_Cat_Shadow", "Shadow", new Vector3(11.0f, 5.42f, 15.2f), p.CatTuxedo, p); // 2F Loft Mezzanine
 
             CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Child_Timmy", "Timmy", RescueTargetKind.Child, new Vector3(-7.2f, 4.02f, -2.5f), 0.72f, p.ChildShirt, p); // 2F Kids Room
             CreateHumanoidRescueTarget(rescueRoot.transform, "Rescue_Child_Lily", "Lily", RescueTargetKind.Child, new Vector3(2.2f, 4.02f, 14.8f), 0.72f, p.HelmetYellow, p); // 2F Study
@@ -1989,10 +2100,10 @@ namespace FlameAndBlame.Editor
             }
 
             // Top-left stats panel
-            RectTransform statsPanel = CreateUiPanel(canvasGo.transform, "StatsPanel", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(360f, 162f), new Color(0.05f, 0.06f, 0.08f, 0.68f));
-            Text firesText = CreateUiText(statsPanel, "FiresLeftText", "Fires Left: 7 / 7", font, 28, TextAnchor.UpperLeft, new Color(1f, 0.62f, 0.2f), new Vector2(18f, -14f), new Vector2(324f, 40f), new Vector2(0f, 1f));
-            Text rescuedText = CreateUiText(statsPanel, "RescuedText", "Rescued: 0 / 6", font, 28, TextAnchor.UpperLeft, new Color(0.32f, 0.96f, 0.82f), new Vector2(18f, -58f), new Vector2(324f, 40f), new Vector2(0f, 1f));
-            Text dmgText = CreateUiText(statsPanel, "DamageText", "Damage: $0", font, 28, TextAnchor.UpperLeft, new Color(0.45f, 1f, 0.52f), new Vector2(18f, -104f), new Vector2(324f, 40f), new Vector2(0f, 1f));
+            RectTransform statsPanel = CreateUiPanel(canvasGo.transform, "StatsPanel", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(490f, 162f), new Color(0.05f, 0.06f, 0.08f, 0.68f));
+            Text firesText = CreateUiText(statsPanel, "FiresLeftText", "Fires Left: 3 / 3", font, 28, TextAnchor.UpperLeft, new Color(1f, 0.62f, 0.2f), new Vector2(18f, -14f), new Vector2(454f, 40f), new Vector2(0f, 1f));
+            Text rescuedText = CreateUiText(statsPanel, "RescuedText", "Rescued: 0 / 7", font, 28, TextAnchor.UpperLeft, new Color(0.32f, 0.96f, 0.82f), new Vector2(18f, -58f), new Vector2(454f, 40f), new Vector2(0f, 1f));
+            Text dmgText = CreateUiText(statsPanel, "DamageText", "PAYCHECK: +$0 [CAREFUL...]", font, 22, TextAnchor.UpperLeft, new Color(1f, 0.86f, 0.28f), new Vector2(18f, -106f), new Vector2(454f, 40f), new Vector2(0f, 1f));
 
             // Center crosshair & prompt
             RectTransform crosshair = CreateUiPanel(canvasGo.transform, "Crosshair", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8f, 8f), new Color(1f, 1f, 1f, 0.9f));

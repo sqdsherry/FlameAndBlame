@@ -6,17 +6,35 @@ using Zenject;
 
 namespace FlameAndBlame.Core
 {
-    public sealed class BlameService : IBlameTrackerService, IDamageService
+    public sealed class BlameService : IBlameTrackerService, IDamageService, IInitializable, IDisposable
     {
+        public const int FireExtinguishedRewardDollars = 150;
+        public const int CatRescuedRewardDollars = 300;
+        public const int PersonRescuedRewardDollars = 500;
+
         private readonly SignalBus _signalBus;
         private readonly List<BlameIncident> _incidents = new List<BlameIncident>(64);
 
         public int TotalDamageDollars { get; private set; }
+        public int TotalEarnedDollars { get; private set; }
+        public int ShiftPaycheckDollars => TotalEarnedDollars - TotalDamageDollars;
         public IReadOnlyList<BlameIncident> RecentIncidents => _incidents;
 
         public BlameService(SignalBus signalBus)
         {
             _signalBus = signalBus;
+        }
+
+        public void Initialize()
+        {
+            _signalBus.Subscribe<FireExtinguishedOneSignal>(HandleFireExtinguished);
+            _signalBus.Subscribe<RescueTargetSavedSignal>(HandleRescueTargetSaved);
+        }
+
+        public void Dispose()
+        {
+            _signalBus.TryUnsubscribe<FireExtinguishedOneSignal>(HandleFireExtinguished);
+            _signalBus.TryUnsubscribe<RescueTargetSavedSignal>(HandleRescueTargetSaved);
         }
 
         public void RecordIncident(BlameCategory category, string description, int dollars, Vector3 worldPos)
@@ -38,7 +56,21 @@ namespace FlameAndBlame.Core
             if (dollars > 0)
             {
                 _signalBus.Fire(new DamageAddedSignal(dollars, TotalDamageDollars, worldPos));
+                _signalBus.Fire(new PaycheckChangedSignal(ShiftPaycheckDollars, TotalEarnedDollars, TotalDamageDollars, -dollars));
             }
+        }
+
+        private void HandleFireExtinguished(FireExtinguishedOneSignal _)
+        {
+            TotalEarnedDollars += FireExtinguishedRewardDollars;
+            _signalBus.Fire(new PaycheckChangedSignal(ShiftPaycheckDollars, TotalEarnedDollars, TotalDamageDollars, FireExtinguishedRewardDollars));
+        }
+
+        private void HandleRescueTargetSaved(RescueTargetSavedSignal signal)
+        {
+            int reward = signal.Kind == RescueTargetKind.Cat ? CatRescuedRewardDollars : PersonRescuedRewardDollars;
+            TotalEarnedDollars += reward;
+            _signalBus.Fire(new PaycheckChangedSignal(ShiftPaycheckDollars, TotalEarnedDollars, TotalDamageDollars, reward));
         }
 
         public void AddDamage(int dollars, Vector3 worldPos)

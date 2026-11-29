@@ -41,6 +41,7 @@ namespace FlameAndBlame.Core
             Container.DeclareSignal<StructureCharredSignal>().OptionalSubscriber();
             Container.DeclareSignal<StructureCollapsedSignal>().OptionalSubscriber();
             Container.DeclareSignal<FireIgnitedSignal>().OptionalSubscriber();
+            Container.DeclareSignal<PaycheckChangedSignal>().OptionalSubscriber();
 
             Container.BindInterfacesAndSelfTo<PlayerInputReader>().AsSingle();
             Container.BindInterfacesAndSelfTo<FireRegistry>().AsSingle();

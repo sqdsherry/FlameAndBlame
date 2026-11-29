@@ -264,4 +264,20 @@ namespace FlameAndBlame.Core
             WorldPos = worldPos;
         }
     }
+
+    public readonly struct PaycheckChangedSignal
+    {
+        public readonly int PaycheckDollars;
+        public readonly int EarnedDollars;
+        public readonly int DamageDollars;
+        public readonly int DeltaDollars;
+
+        public PaycheckChangedSignal(int paycheckDollars, int earnedDollars, int damageDollars, int deltaDollars)
+        {
+            PaycheckDollars = paycheckDollars;
+            EarnedDollars = earnedDollars;
+            DamageDollars = damageDollars;
+            DeltaDollars = deltaDollars;
+        }
+    }
 }

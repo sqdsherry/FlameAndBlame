@@ -150,6 +150,7 @@ namespace FlameAndBlame.Core
 
                     if (part.body != null)
                     {
+                        part.body.interpolation = RigidbodyInterpolation.Interpolate;
                         part.body.isKinematic = false;
                         part.body.useGravity = true;
                         part.body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
@@ -165,6 +166,7 @@ namespace FlameAndBlame.Core
                     RagdollPart part = parts[i];
                     if (part.body != null)
                     {
+                        part.body.interpolation = RigidbodyInterpolation.None;
                         part.body.collisionDetectionMode = CollisionDetectionMode.Discrete;
                         if (!part.body.isKinematic)
                         {
