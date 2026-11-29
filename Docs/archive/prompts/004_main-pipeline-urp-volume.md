@@ -1,15 +1,15 @@
-# Archive 004 — `main` (Unity CLI Pipeline + URP Global Volume + Ragdoll WakeUp)
+# Архів 004 — `main` (Unity CLI Pipeline, URP Global Volume і пробудження реґдолу)
 
-- **Date:** 2026-11-27
-- **Branch:** `main` (uncommitted working tree after `20e2835`)
-- **Verdict:** `REQUEST CHANGES` (0 Blockers, 1 Major, 1 Minor)
+- **Дата** — 2026-11-27
+- **Гілка** — `main` (незакомічене робоче дерево після `20e2835`)
+- **Вердикт** — `REQUEST CHANGES` (0 блокувальних, 1 суттєве й 1 дрібне зауваження)
 
-## Live Unity CLI Verification
-- `unity status --format json`: `state: "ready"` (Unity `6000.3.25f1`, port `7800`)
-- `unity recompile`: 0 compile errors (`groundTruth.compilationFailed: false`, `consoleErrors: 0`)
-- `MainSceneBuilderWindow.BuildAndValidate()`: passed (Zenject scene validation 0 errors)
-- `unity command test run --mode playmode`: **11 / 11 Passed** (`17.39s`)
+## Перевірка через Unity CLI у під’єднаному редакторі
+- `unity status --format json` — `state: "ready"` (Unity `6000.3.25f1`, порт `7800`).
+- `unity recompile` — 0 помилок компіляції (`groundTruth.compilationFailed: false`, `consoleErrors: 0`).
+- `MainSceneBuilderWindow.BuildAndValidate()` пройшла, валідація сцени Zenject дала 0 помилок.
+- `unity command test run --mode playmode` — **пройшли 11 / 11** (`17.39s`).
 
-## Findings
-1. **MAJOR:** `Assets/_Project/Scripts/Editor/MainSceneBuilderWindow.cs:973-1012` (`CreateGlobalPostProcessVolume`) adds `Bloom`, `Tonemapping`, and `Vignette` via `profile.Add<T>(true)` without persisting them as sub-assets (`AssetDatabase.AddObjectToAsset(comp, profile)`) and without pruning `null` entries from `profile.components`. As a result, `Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset:15-18` saves `components: [{fileID: 0}, {fileID: 0}, {fileID: 0}]`, so Bloom/ACES Tonemapping/Vignette are lost on reload/build.
-2. **MINOR:** Working tree still contains unrelated untracked `Assets/Tests/` (`NewTestScript.cs`) and `Assets/TutorialInfo/Icons/URP.png` LFS flag; exclude them from commit.
+## Зауваження
+1. **MAJOR.** `Assets/_Project/Scripts/Editor/MainSceneBuilderWindow.cs:973-1012` (`CreateGlobalPostProcessVolume`) додає `Bloom`, `Tonemapping` і `Vignette` через `profile.Add<T>(true)` без збереження як вкладених ресурсів (`AssetDatabase.AddObjectToAsset(comp, profile)`) та видалення записів `null` з `profile.components`. У результаті `Assets/_Project/ScriptableObjects/MainGameVolumeProfile.asset:15-18` зберігає `components: [{fileID: 0}, {fileID: 0}, {fileID: 0}]`. Bloom, ACES Tonemapping і Vignette втрачаються після перезавантаження чи збірки.
+2. **MINOR.** У робочому дереві ще є стороння невідстежувана папка `Assets/Tests/` (`NewTestScript.cs`) і позначка LFS для `Assets/TutorialInfo/Icons/URP.png`. Виключити їх із коміту.

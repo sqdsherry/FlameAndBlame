@@ -1,65 +1,65 @@
-# 007 — Review of `feat/rooms-axe-blame`
+# 007 — рев’ю `feat/rooms-axe-blame`
 
-- **Дата:** 2026-11-28
-- **Ветка:** `feat/rooms-axe-blame` (от `8ff4ab7`, изменения в рабочем дереве, не закоммичены)
-- **Роль:** Reviewer (`unity-gamejam-reviewer`)
-- **Вердикт:** `REQUEST CHANGES` (2 `BLOCKER`, 5 `MAJOR`, 5 `MINOR`)
+- **Дата** — 2026-11-28
+- **Гілка** — `feat/rooms-axe-blame` (від `8ff4ab7`, зміни в робочому дереві без коміту)
+- **Роль** — рев’юер (`unity-gamejam-reviewer`)
+- **Вердикт** — `REQUEST CHANGES` (2 `BLOCKER`, 5 `MAJOR`, 5 `MINOR`)
 
 ---
 
-## 1. Запрос пользователя (Чек-лист для Ревьюера)
+## 1. Запит користувача (чекліст для рев’юера)
 
-> Чек-лист для Ревьюера (feat/rooms-axe-blame)
+> Чекліст для рев’юера (feat/rooms-axe-blame)
 >
-> Ревьюер должен проверить работу по SKILL.md и следующим пунктам:
+> Рев’юер має перевірити роботу за SKILL.md і такими пунктами.
 >
-> Гит, .meta, удаление AI-тиммейта и Zenject
->  Ветка feat/rooms-axe-blame создана от актуального main; файлы в Docs/ не редактировались Кодером.
->  Полностью удалены Teammate/ (TeammateAIController, TeammatePhysicsHybrid), TeammateConfig.cs, TeammateConfig.asset и их .meta (нет осиротевших .meta!).
->  В сцене MainGameScene.unity нет ни одного NavMeshAgent, NavMeshSurface или NavMeshObstacle (проблемное сообщение NavMesh при запуске Windows Player устранено).
->  Ноль Instance-синглтонов, ноль static event, ноль FindObjectsByType в runtime-скриптах.
->  AxeConfig добавлен в GameConfigsInstaller; BlameService : IBlameTrackerService, IDamageService забинжен в GameSceneInstaller; новые сигналы (BlameIncidentRecordedSignal, ToolEquippedSignal, AxeSwungSignal) объявлены, все подписки и процедурные AudioClip очищаются в Dispose()/OnDestroy().
-> Комнаты, ассеты, топор и Blame
->  Дом разделён на узнаваемые комнаты (1-й этаж: Холл/Атриум, Кухня, Гостиная, Восточный коридор/Лестница; 2-й этаж: Галерея-мостик + Балкон, Детская/Спальня, Кабинет) с мебелью (CC0 из Assets/_Project/Art/ или многодетальные URP-модели), корректными коллайдерами и без розовых шейдеров.
->  Взаимозаменяемые инструменты (1 / 2): переключение на топор (2) корректно прячет шланг (SetStowed(true)) без сброса в DroppedRogue; G по-прежнему сбрасывает активный шланг; подбор на E возвращает шланг в руки.
->  Топор и баррикады: ChopableBarricade не разрушается струёй воды (OnWaterHit), но рубится топором (IChoppable), рассыпается на физические обломки без [Inject] и открывает путь по лестнице/комнатам.
->  Система Blame: IBlameTrackerService записывает конкретные инциденты (по комнатам/пропам, баллонам, потолкам, баррикадам, бонку и стильному запуску котов/жителей); на HUD работают живые тосты и итоговый Blame Receipt с агрегацией без LINQ в hot path.
-> Багфиксы ревью 005, Unity CLI и тесты
->  Закрыт вылет за пределы двора: установлены 18-метровые невидимые границы двора + потолок; при Y < -5f или выходе за пределы FirstPersonMotor, HydrantNozzle и RescueTarget безопасно возвращаются в игровую зону.
->  Закрыт подбор сквозь стены: PlayerInteractionController.TryFindInteractable проверяет EnvironmentMask в Raycast и Physics.Linecast до цели.
->  Пройдена живая проверка через unity CLI: unity recompile (0 ошибок), MainSceneBuilderWindow.BuildAndValidate() (0 ошибок Zenject), unity command test run --mode playmode (все тесты в VerticalSlicePlayModeTests.cs зелёные), unity command console get --level error (пусто).
+> Git, .meta, вилучення напарника зі ШІ й Zenject
+>  Гілку feat/rooms-axe-blame створено від актуальної main. Кодер не змінював файли у Docs/.
+>  Повністю вилучено Teammate/ (TeammateAIController, TeammatePhysicsHybrid), TeammateConfig.cs, TeammateConfig.asset і їхні .meta. Непарних .meta немає.
+>  У сцені MainGameScene.unity немає жодного NavMeshAgent, NavMeshSurface чи NavMeshObstacle. Проблемне повідомлення NavMesh під час запуску Windows Player усунено.
+>  Нуль синглтонів Instance, нуль static event, нуль FindObjectsByType у скриптах часу виконання.
+>  AxeConfig додано до GameConfigsInstaller. BlameService : IBlameTrackerService, IDamageService прив’язано в GameSceneInstaller. Нові сигнали (BlameIncidentRecordedSignal, ToolEquippedSignal, AxeSwungSignal) оголошено. Усі підписки й процедурні AudioClip очищаються в Dispose()/OnDestroy().
+> Кімнати, ресурси, сокира й Blame
+>  Будинок поділено на впізнавані кімнати (перший поверх — хол/атріум, кухня, вітальня, східний коридор/сходи. Другий — галерея-місток і балкон, дитяча/спальня, кабінет). Є меблі (CC0 з Assets/_Project/Art/ або деталізовані URP-моделі), коректні колайдери й немає рожевих шейдерів.
+>  Взаємозамінні інструменти (1 / 2). Перемикання на сокиру (2) правильно ховає шланг (SetStowed(true)) без скидання в DroppedRogue. G і далі скидає активний шланг. Підбирання на E повертає шланг у руки.
+>  Сокира й барикади. Струмінь води (OnWaterHit) залишає ChopableBarricade цілою. Сокира (IChoppable) рубає її, розсипає на фізичні уламки без [Inject] і відкриває шлях сходами чи кімнатами.
+>  Система Blame. IBlameTrackerService записує конкретні інциденти за кімнатами, об’єктами, балонами, стелею, ударами й ефектними запусками котів чи мешканців. HUD показує спливні повідомлення і підсумковий Blame Receipt з агрегацією без LINQ у часто виконуваній ділянці коду.
+> Виправлення з рев’ю 005, Unity CLI й тести
+>  Вихід за межі двору закрито. Встановлено невидимі межі заввишки 18 м і стелю. За Y < -5f або виходу за межі FirstPersonMotor, HydrantNozzle і RescueTarget безпечно повертаються в ігрову зону.
+>  Підбирання крізь стіни закрито. PlayerInteractionController.TryFindInteractable перевіряє EnvironmentMask у Raycast і Physics.Linecast до цілі.
+>  Пройдено перевірку в під’єднаному редакторі через unity CLI: unity recompile (0 помилок), MainSceneBuilderWindow.BuildAndValidate() (0 помилок Zenject), unity command test run --mode playmode (усі тести у VerticalSlicePlayModeTests.cs пройшли), unity command console get --level error (порожньо).
 
 ---
 
-## 2. Что уже подтверждено и прошло проверку
+## 2. Що підтверджено й пройшло перевірку
 
-- Ветка `feat/rooms-axe-blame` создана от актуального `main` (`8ff4ab7`).
-- Папка `Teammate/`, `TeammateConfig.cs`, `TeammateConfig.asset` и их `.meta` удалены; `.meta`-целостность по `Assets/` — `missing: 0`, `orphaned: 0`.
-- В `MainGameScene.unity` нет `NavMeshAgent`, `NavMeshSurface`, `NavMeshObstacle`; `NavMesh-Environment.asset` удалён; в `Assets/_Project/Scripts/` нет упоминаний `NavMesh`.
-- Запрещённые паттерны в runtime-скриптах (`FindObjectOfType`, `FindObjectsByType`, `GameObject.Find`, `Instance`, `static event`, `using UnityEditor`, `Camera.main`, `System.Linq`): `0`.
-- `SafetyBoundaries` (4 стены высотой 18 м + потолок) добавлены; в `FirstPersonMotor` и `RescueTarget` есть возврат при выходе за границы/вниз; в `PlayerInteractionController.TryFindInteractable` добавлена проверка `EnvironmentMask` + `Physics.Linecast`.
-- Unity CLI (`6000.3.25f1`): `recompile` — 0 ошибок; `BuildAndValidate()` — 0 ошибок; `PlayModeTests` — **13 / 13 Passed** (`15.58s`); `groundTruth.consoleErrors: 0`.
+- Гілку `feat/rooms-axe-blame` створено від актуальної `main` (`8ff4ab7`).
+- Папку `Teammate/`, `TeammateConfig.cs`, `TeammateConfig.asset` і їхні `.meta` видалено. Відповідність `.meta` в `Assets/` — `missing: 0`, `orphaned: 0`.
+- У `MainGameScene.unity` немає `NavMeshAgent`, `NavMeshSurface`, `NavMeshObstacle`. `NavMesh-Environment.asset` видалено. У `Assets/_Project/Scripts/` немає згадок `NavMesh`.
+- Заборонені шаблони в скриптах часу виконання (`FindObjectOfType`, `FindObjectsByType`, `GameObject.Find`, `Instance`, `static event`, `using UnityEditor`, `Camera.main`, `System.Linq`) — `0`.
+- Додано `SafetyBoundaries` (4 стіни заввишки 18 м і стеля). У `FirstPersonMotor` і `RescueTarget` є повернення в разі виходу за межі чи падіння вниз. До `PlayerInteractionController.TryFindInteractable` додано перевірку `EnvironmentMask` і `Physics.Linecast`.
+- Unity CLI (`6000.3.25f1`). `recompile` — 0 помилок, `BuildAndValidate()` — 0 помилок, `PlayModeTests` — **пройшли 13 / 13** (`15.58s`), `groundTruth.consoleErrors: 0`.
 
 ---
 
-## 3. Найденные проблемы (`REQUEST CHANGES`)
+## 3. Виявлені проблеми (`REQUEST CHANGES`)
 
 ### BLOCKER
-1. **`GameHudPresenter.OnDestroy()` не отписывается от `ToolEquippedSignal` и `BlameIncidentRecordedSignal`** (`Assets/_Project/Scripts/UI/GameHudPresenter.cs:97-98, 127-138`).
-2. **Не выполнена планировка комнат и наполнение мебелью/ассетами** (`Assets/_Project/Scripts/Editor/MainSceneBuilderWindow.cs:478-644, 1229-1251`, отсутствует `Assets/_Project/Art/`): дом остался в геометрии прошлой ветки, без перегородок/дверей и тематической мебели комнат (даже существующие `CreateChairProp`/`CreateMonitorProp` не вызваны).
+1. **`GameHudPresenter.OnDestroy()` не відписується від `ToolEquippedSignal` і `BlameIncidentRecordedSignal`** (`Assets/_Project/Scripts/UI/GameHudPresenter.cs:97-98, 127-138`).
+2. **Планування кімнат і наповнення меблями та ресурсами відсутні** (`Assets/_Project/Scripts/Editor/MainSceneBuilderWindow.cs:478-644, 1229-1251`, немає `Assets/_Project/Art/`). Будинок залишився з геометрією попередньої гілки, без перегородок, дверей і тематичних меблів. Навіть наявні `CreateChairProp`/`CreateMonitorProp` не викликаються.
 
 ### MAJOR
-1. **Конфликт `1/2` с `G` (бросок) и `E` (подбор шланга)** (`HydrantNozzle.cs:124-158`, `HoseInteractor.cs:46-55, 78-88`):
-   - Бросок на `G` при спрятанном шланге (`IsStowed == true`) оставляет меш невидимым в `DroppedRogue`.
-   - Подбор шланга на `E` при активном топоре (`ActiveSlot == 1`) делает оба инструмента одновременно видимыми и срабатывающими на ЛКМ.
-2. **У `ChopableBarricade` нет физических обломков и частиц** (`MainSceneBuilderWindow.cs:1561`): в `ConfigureEditor` передаётся `System.Array.Empty<Rigidbody>()` и `null`.
-3. **Тосты Blame не исчезают + нет привязки пропов к комнатам/приборам** (`GameHudPresenter.cs:44, 140-155`; `MainSceneBuilderWindow.cs:1405-1411`): `_toastTimers` не тикают в `Update()`, а `AddDamageReporter` не вызывает `ConfigureBlame(...)`.
-4. **Кодер изменил `Docs/TDD.md` (и в дереве есть правка `.agents/skills/unity-trailer-director/SKILL.md`)** — нарушение правила `Docs/` (файлы в `Docs/` не редактируются Кодером).
-5. **Топор портит материал `Mat_TeammateSkin.mat`** (`MainSceneBuilderWindow.cs:1092, 1857`): `CreateVisualPart(..., useCustomColor: true)` перезаписывает `Mat_TeammateSkin.mat` в красный цвет для лезвия топора.
+1. **Конфлікт `1/2` з `G` (кидання) та `E` (підбирання шланга)** (`HydrantNozzle.cs:124-158`, `HoseInteractor.cs:46-55, 78-88`).
+   - Кидання через `G`, коли шланг захований (`IsStowed == true`), залишає меш невидимим у `DroppedRogue`.
+   - Підбирання шланга через `E` з активною сокирою (`ActiveSlot == 1`) робить обидва інструменти видимими одночасно. Обидва спрацьовують на ЛКМ.
+2. **У `ChopableBarricade` немає фізичних уламків і частинок** (`MainSceneBuilderWindow.cs:1561`). У `ConfigureEditor` передаються `System.Array.Empty<Rigidbody>()` і `null`.
+3. **Спливні повідомлення Blame не зникають. Об’єкти не прив’язані до кімнат і приладів** (`GameHudPresenter.cs:44, 140-155`, `MainSceneBuilderWindow.cs:1405-1411`). `_toastTimers` не зменшуються в `Update()`, а `AddDamageReporter` не викликає `ConfigureBlame(...)`.
+4. **Кодер змінив `Docs/TDD.md`**. Порушено правило `Docs/`, за яким кодер залишає ці файли без змін.
+5. **Сокира псує матеріал `Mat_TeammateSkin.mat`** (`MainSceneBuilderWindow.cs:1092, 1857`). `CreateVisualPart(..., useCustomColor: true)` перезаписує `Mat_TeammateSkin.mat` червоним кольором для леза.
 
 ### MINOR
-1. `VerticalSlicePlayModeTests.InteractionRaycast_BlockedByWall_And_OutOfBoundsRespawnsSafely` (`VerticalSlicePlayModeTests.cs:595-607`) не тестирует блокировку `E` стеной.
-2. `ChopableBarricade.cs:131` (`180`) и `RescueTarget.cs:406` (`450`) хардкодят доллары вместо чтения из `AxeConfig`.
-3. Остались мелкие следы тиммейта (`HydrantConfig.teammateImpulse`, `WaterStreamEmitter.cs:211`, `ProceduralSoundBank.CreateTeammateYellClip()`, `GameLayers.Teammate`, `Mat_Teammate*`); `HydrantNozzle.FixedUpdate` проверяет только `y < -5f` без XZ-границ.
-4. `HydrantNozzle.SetVisualsVisible` каждый раз вызывает `GetComponentsInChildren<MeshRenderer>(true)` вместо кэширования.
-5. `Assets/TutorialInfo/Icons/URP.png` помечен `M` из-за LFS-атрибута (не коммитить).
+1. `VerticalSlicePlayModeTests.InteractionRaycast_BlockedByWall_And_OutOfBoundsRespawnsSafely` (`VerticalSlicePlayModeTests.cs:595-607`) не тестує блокування `E` стіною.
+2. `ChopableBarricade.cs:131` (`180`) і `RescueTarget.cs:406` (`450`) містять жорстко задані суми. Їх слід читати з `AxeConfig`.
+3. Залишилися дрібні сліди напарника (`HydrantConfig.teammateImpulse`, `WaterStreamEmitter.cs:211`, `ProceduralSoundBank.CreateTeammateYellClip()`, `GameLayers.Teammate`, `Mat_Teammate*`). `HydrantNozzle.FixedUpdate` перевіряє лише `y < -5f` без меж XZ.
+4. `HydrantNozzle.SetVisualsVisible` щоразу викликає `GetComponentsInChildren<MeshRenderer>(true)` без кешування.
+5. `Assets/TutorialInfo/Icons/URP.png` позначено `M` через атрибут LFS. Виключити з коміту.

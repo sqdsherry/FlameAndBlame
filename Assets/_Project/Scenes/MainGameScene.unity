@@ -124176,6 +124176,7 @@ MonoBehaviour:
   initialIntensity: 0
   baseLightIntensity: 3.5
   startsDormant: 1
+  recoveryPosition: {x: 4, y: 1.2, z: -15.5}
 --- !u!135 &356740232
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -260068,6 +260069,7 @@ MonoBehaviour:
   initialIntensity: 1
   baseLightIntensity: 3.5
   startsDormant: 0
+  recoveryPosition: {x: 1, y: 1.2, z: -15.5}
 --- !u!135 &631972459
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -362700,6 +362702,7 @@ MonoBehaviour:
   initialIntensity: 0
   baseLightIntensity: 3.5
   startsDormant: 1
+  recoveryPosition: {x: 7, y: 1.2, z: -15.5}
 --- !u!135 &906073235
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -389362,6 +389365,7 @@ MonoBehaviour:
   initialIntensity: 1
   baseLightIntensity: 3.5
   startsDormant: 0
+  recoveryPosition: {x: -5, y: 1.2, z: -15.5}
 --- !u!135 &963757856
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -427689,6 +427693,7 @@ MonoBehaviour:
   initialIntensity: 0
   baseLightIntensity: 3.5
   startsDormant: 1
+  recoveryPosition: {x: 12.5, y: 1.2, z: -15.5}
 --- !u!135 &1072107728
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -450533,6 +450538,7 @@ MonoBehaviour:
   initialIntensity: 1
   baseLightIntensity: 3.5
   startsDormant: 0
+  recoveryPosition: {x: -2, y: 1.2, z: -15.5}
 --- !u!135 &1129112082
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -702031,6 +702037,7 @@ MonoBehaviour:
   initialIntensity: 0
   baseLightIntensity: 3.5
   startsDormant: 1
+  recoveryPosition: {x: 10, y: 1.2, z: -15.5}
 --- !u!135 &1768098309
 SphereCollider:
   m_ObjectHideFlags: 0

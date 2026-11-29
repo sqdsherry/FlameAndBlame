@@ -1570,24 +1570,25 @@ namespace FlameAndBlame.Editor
         private static void BuildFires(MaterialPalette p)
         {
             // Every FireNode and DormantFireSocket is physically parented to a real prop (zero floating fires)
-            AttachFireNodeToProp("Desk_Center", "FireNode_1", new Vector3(0f, 0.85f, 0f), p, dormant: false);
-            AttachFireNodeToProp("Kitchen_Island", "FireNode_2", new Vector3(0f, 0.6f, 0f), p, dormant: false);
-            AttachFireNodeToProp("MasterBedroom_Bed", "FireNode_3", new Vector3(0f, 0.5f, 0f), p, dormant: false);
+            AttachFireNodeToProp("Desk_Center", "FireNode_1", new Vector3(0f, 0.85f, 0f), p, -5f, dormant: false);
+            AttachFireNodeToProp("Kitchen_Island", "FireNode_2", new Vector3(0f, 0.6f, 0f), p, -2f, dormant: false);
+            AttachFireNodeToProp("MasterBedroom_Bed", "FireNode_3", new Vector3(0f, 0.5f, 0f), p, 1f, dormant: false);
 
-            AttachFireNodeToProp("LivingRoom_Bookcase", "DormantFireSocket_1", new Vector3(0f, 0.3f, 0f), p, dormant: true);
-            AttachFireNodeToProp("Kids_ToyShelf", "DormantFireSocket_2", new Vector3(0f, 0.3f, 0f), p, dormant: true);
-            AttachFireNodeToProp("Desk_Study", "DormantFireSocket_3", new Vector3(0f, 0.55f, 0f), p, dormant: true);
-            AttachFireNodeToProp("Boiler_HeaterTank", "DormantFireSocket_4", new Vector3(0f, 0.5f, 0f), p, dormant: true);
+            AttachFireNodeToProp("LivingRoom_Bookcase", "DormantFireSocket_1", new Vector3(0f, 0.3f, 0f), p, 4f, dormant: true);
+            AttachFireNodeToProp("Kids_ToyShelf", "DormantFireSocket_2", new Vector3(0f, 0.3f, 0f), p, 7f, dormant: true);
+            AttachFireNodeToProp("Desk_Study", "DormantFireSocket_3", new Vector3(0f, 0.55f, 0f), p, 10f, dormant: true);
+            AttachFireNodeToProp("Boiler_HeaterTank", "DormantFireSocket_4", new Vector3(0f, 0.5f, 0f), p, 12.5f, dormant: true);
         }
 
-        private static void AttachFireNodeToProp(string propName, string fireName, Vector3 localPos, MaterialPalette p, bool dormant)
+        private static void AttachFireNodeToProp(string propName, string fireName, Vector3 localPos, MaterialPalette p, float recoveryX, bool dormant)
         {
             GameObject prop = GameObject.Find(propName);
             Transform parent = prop != null ? prop.transform : null;
-            CreateFireNode(parent, fireName, localPos, p, dormant);
+            Vector3 recoveryPosition = new Vector3(recoveryX, 1.2f, -15.5f);
+            CreateFireNode(parent, fireName, localPos, p, dormant, recoveryPosition);
         }
 
-        private static void CreateFireNode(Transform parent, string name, Vector3 pos, MaterialPalette p, bool dormant)
+        private static void CreateFireNode(Transform parent, string name, Vector3 pos, MaterialPalette p, bool dormant, Vector3 recoveryPosition)
         {
             GameObject fireGo = new GameObject(name);
             fireGo.layer = GameLayers.Fire;
@@ -1690,7 +1691,7 @@ namespace FlameAndBlame.Editor
             }
 
             FireNode node = fireGo.AddComponent<FireNode>();
-            node.ConfigureEditor(flamePs, smokePs, steamPs, fireLight, dormant ? 0f : 1f, 3.5f, dormant);
+            node.ConfigureEditor(flamePs, smokePs, steamPs, fireLight, dormant ? 0f : 1f, 3.5f, dormant, recoveryPosition);
         }
 
         private static void BuildBarricades(Transform envParent, MaterialPalette p)

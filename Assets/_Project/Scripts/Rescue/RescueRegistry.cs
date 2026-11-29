@@ -8,6 +8,7 @@ namespace FlameAndBlame.Rescue
     {
         private readonly SignalBus _signalBus;
         private readonly List<IRescueTarget> _targets = new List<IRescueTarget>();
+        private readonly HashSet<IRescueTarget> _rewardedTargets = new HashSet<IRescueTarget>();
 
         public int RescuedCount { get; private set; }
         public int TotalCount => _targets.Count;
@@ -43,7 +44,7 @@ namespace FlameAndBlame.Rescue
 
         public void NotifyRescued(IRescueTarget target)
         {
-            if (target == null)
+            if (target == null || !_targets.Contains(target) || !target.IsRescued || !_rewardedTargets.Add(target))
             {
                 return;
             }

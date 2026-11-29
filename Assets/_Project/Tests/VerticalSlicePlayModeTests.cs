@@ -14,6 +14,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using Zenject;
 
 namespace FlameAndBlame.Tests
@@ -193,11 +194,25 @@ namespace FlameAndBlame.Tests
             IDamageService damageService = ctx.Container.Resolve<IDamageService>();
             IGameLoopService gameLoop = ctx.Container.Resolve<IGameLoopService>();
             IRescueRegistry rescueRegistry = ctx.Container.Resolve<IRescueRegistry>();
+            IBlameTrackerService blameService = ctx.Container.Resolve<IBlameTrackerService>();
             SignalBus signalBus = ctx.Container.Resolve<SignalBus>();
             GameHudPresenter hud = Object.FindFirstObjectByType<GameHudPresenter>();
+            Text summary = hud.transform.Find("VictoryBanner/VictorySummaryText").GetComponent<Text>();
 
-            bool allObjectivesCompleted = false;
-            void OnAllCompleted(AllObjectivesCompletedSignal _) => allObjectivesCompleted = true;
+            int completionCount = 0;
+            ShiftReceiptSnapshot receipt = null;
+            string firstSummary = null;
+            void OnAllCompleted(AllObjectivesCompletedSignal signal)
+            {
+                completionCount++;
+                receipt = signal.Receipt;
+                firstSummary = summary.text;
+            }
+            void OnLastRescue(RescueTargetSavedSignal signal)
+            {
+                Assert.IsFalse(gameLoop.HasWon, "The shift must stay open during the last rescue callback");
+                blameService.RecordIncident(BlameCategory.Property, "Last action damage", 200, signal.WorldPos);
+            }
             signalBus.Subscribe<AllObjectivesCompletedSignal>(OnAllCompleted);
 
             try
@@ -230,16 +245,31 @@ namespace FlameAndBlame.Tests
                 EvacuationZonePad pad = Object.FindFirstObjectByType<EvacuationZonePad>();
                 Vector3 padPos = pad != null ? pad.transform.position : new Vector3(-1.2f, 0.05f, -13.2f);
                 var targets = rescueRegistry.Targets;
-                for (int i = 0; i < targets.Count; i++)
+                for (int i = 0; i < targets.Count - 1; i++)
                 {
                     targets[i].MarkRescued(padPos + new Vector3((i % 3) * 0.7f - 0.7f, 0.04f, (i / 3) * 0.7f - 0.35f));
                 }
-                yield return null;
 
-                Assert.IsTrue(allObjectivesCompleted, "AllObjectivesCompletedSignal must fire once fires and rescues are complete");
-                Assert.IsTrue(gameLoop.HasWon, "Extinguishing all fires and saving all targets must trigger victory");
-                Assert.IsNotNull(hud);
+                int earnedBeforeLast = blameService.TotalEarnedDollars;
+                int damageBeforeLast = damageService.TotalDamageDollars;
+                IRescueTarget last = targets[targets.Count - 1];
+                int lastReward = last.Kind == RescueTargetKind.Cat
+                    ? BlameService.CatRescuedRewardDollars : BlameService.PersonRescuedRewardDollars;
+                signalBus.Subscribe<RescueTargetSavedSignal>(OnLastRescue);
+                last.MarkRescued(padPos);
+                yield return WaitForVictory(gameLoop);
 
+                Assert.AreEqual(1, completionCount);
+                Assert.AreEqual(7, receipt.Rescued);
+                Assert.AreEqual(7, receipt.RescueTotal);
+                Assert.AreEqual(0, receipt.ActiveFires);
+                Assert.AreEqual(earnedBeforeLast + lastReward, receipt.EarnedDollars);
+                Assert.AreEqual(damageBeforeLast + 200, receipt.DamageDollars);
+                StringAssert.Contains("7/7 Rescued", firstSummary);
+                StringAssert.Contains("Last action damage", firstSummary);
+                Assert.IsTrue(summary.gameObject.activeInHierarchy);
+
+                _keyboard.MakeCurrent();
                 InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.R));
                 InputSystem.Update();
                 yield return null;
@@ -254,11 +284,246 @@ namespace FlameAndBlame.Tests
                 Assert.AreEqual(7, newCtx.Container.Resolve<IRescueRegistry>().TotalCount);
                 Assert.AreEqual(0, newCtx.Container.Resolve<IRescueRegistry>().RescuedCount);
                 Assert.AreEqual(0, newCtx.Container.Resolve<IDamageService>().TotalDamageDollars);
+                Assert.AreEqual(0, newCtx.Container.Resolve<IBlameTrackerService>().TotalEarnedDollars);
+                Assert.IsFalse(newCtx.Container.Resolve<IGameLoopService>().HasWon);
+                Assert.IsFalse(newCtx.Container.Resolve<GameHudPresenter>().transform.Find("VictoryBanner").gameObject.activeSelf);
+                Assert.AreEqual(1, completionCount, "Reloading the scene must not issue another receipt");
             }
             finally
             {
                 signalBus.TryUnsubscribe<AllObjectivesCompletedSignal>(OnAllCompleted);
+                signalBus.TryUnsubscribe<RescueTargetSavedSignal>(OnLastRescue);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator ObjectiveNotifications_RequireRegisteredTargetsAndRealTransitions()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IFireRegistry fires = ctx.Container.Resolve<IFireRegistry>();
+            IRescueRegistry rescues = ctx.Container.Resolve<IRescueRegistry>();
+            IBlameTrackerService blame = ctx.Container.Resolve<IBlameTrackerService>();
+            FireNode fire = GameObject.Find("FireNode_2").GetComponent<FireNode>();
+            IRescueTarget target = rescues.Targets.First(t => t.Kind == RescueTargetKind.Cat);
+            IRescueTarget unregisteredRescue = rescues.Targets.First(t => t.Kind == RescueTargetKind.Adult);
+            Vector3 pad = Object.FindFirstObjectByType<EvacuationZonePad>().transform.position;
+
+            fires.NotifyFireStateChanged(fire, extinguishedNow: true);
+            fires.Unregister(fire);
+            Extinguish(fire);
+            fires.Register(fire);
+            fires.NotifyFireStateChanged(fire, extinguishedNow: true);
+            rescues.NotifyRescued(target);
+            rescues.Unregister(unregisteredRescue);
+            unregisteredRescue.MarkRescued(pad);
+            rescues.Register(unregisteredRescue);
+            Assert.AreEqual(0, blame.TotalEarnedDollars);
+
+            fire.Reignite();
+            Assert.AreEqual(3, fires.ActiveFireCount);
+            Extinguish(fire);
+            fires.NotifyFireStateChanged(fire, extinguishedNow: true);
+            Assert.AreEqual(2, fires.ActiveFireCount);
+            Assert.AreEqual(150, blame.TotalEarnedDollars);
+
+            fire.Reignite();
+            Extinguish(fire);
+            target.MarkRescued(pad);
+            rescues.NotifyRescued(target);
+            rescues.Unregister(target);
+            rescues.Register(target);
+            rescues.NotifyRescued(target);
+
+            Assert.AreEqual(600, blame.TotalEarnedDollars);
+            Assert.AreEqual(2, rescues.RescuedCount);
+            yield return null;
+            Assert.IsFalse(ctx.Container.Resolve<IGameLoopService>().HasWon);
+        }
+
+        [UnityTest]
+        public IEnumerator LostFire_RecoversAndWaterClosesShiftBeforeDelayedExplosion()
+        {
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IFireRegistry fires = ctx.Container.Resolve<IFireRegistry>();
+            IRescueRegistry rescues = ctx.Container.Resolve<IRescueRegistry>();
+            IBlameTrackerService blame = ctx.Container.Resolve<IBlameTrackerService>();
+            IGameLoopService loop = ctx.Container.Resolve<IGameLoopService>();
+            SignalBus signals = ctx.Container.Resolve<SignalBus>();
+            GameHudPresenter hud = ctx.Container.Resolve<GameHudPresenter>();
+            Text summary = hud.transform.Find("VictoryBanner/VictorySummaryText").GetComponent<Text>();
+            Text paycheck = hud.GetComponentsInChildren<Text>().Single(t => t.name == "DamageText");
+            FireNode fire = GameObject.Find("FireNode_2").GetComponent<FireNode>();
+            Rigidbody kitchenIsland = fire.GetComponentInParent<Rigidbody>();
+            Transform host = fire.transform.parent;
+            Vector3 scale = fire.transform.lossyScale;
+            float intensity = fire.Intensity;
+            Vector3 pad = Object.FindFirstObjectByType<EvacuationZonePad>().transform.position;
+            GasCanisterProp canister = GameObject.Find("GasCanister_1").GetComponent<GasCanisterProp>();
+
+            foreach (IFireTarget other in fires.Fires)
+            {
+                if (other.IsBurning && !ReferenceEquals(other, fire))
+                {
+                    Extinguish(other);
+                }
+            }
+            foreach (IRescueTarget target in rescues.Targets)
+            {
+                target.MarkRescued(pad);
+            }
+
+            kitchenIsland.position += Vector3.right * 0.15f;
+            yield return new WaitForFixedUpdate();
+            Assert.AreSame(host, fire.transform.parent);
+
+            int earnedBefore = blame.TotalEarnedDollars;
+            int damageBefore = blame.TotalDamageDollars;
+            kitchenIsland.position = new Vector3(kitchenIsland.position.x, -2172f, kitchenIsland.position.z);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
+            Assert.IsNull(fire.transform.parent);
+            Assert.AreEqual(new Vector3(-2f, 1.2f, -15.5f), fire.Position);
+            Assert.That(Vector3.Distance(scale, fire.transform.lossyScale), Is.LessThan(0.001f));
+            Assert.AreEqual(FireNodeState.Burning, fire.State);
+            Assert.AreEqual(intensity, fire.Intensity);
+            Assert.AreEqual(GameLayers.Fire, fire.gameObject.layer);
+            Assert.IsTrue(fire.GetComponentInChildren<Light>().enabled);
+            CollectionAssert.Contains(fires.Fires, fire);
+            Assert.AreEqual(1, fires.ActiveFireCount);
+            Assert.AreEqual(7, rescues.RescuedCount);
+            Assert.IsFalse(loop.HasWon);
+            Assert.AreEqual(earnedBefore, blame.TotalEarnedDollars);
+
+            int completionCount = 0;
+            bool exploded = false;
+            ShiftReceiptSnapshot receipt = null;
+            string firstSummary = null;
+            void OnCompleted(AllObjectivesCompletedSignal signal)
+            {
+                completionCount++;
+                receipt = signal.Receipt;
+                firstSummary = summary.text;
+            }
+            void OnLastExtinguish(FireExtinguishedOneSignal signal)
+            {
+                Assert.IsFalse(loop.HasWon);
+                blame.RecordIncident(BlameCategory.Property, "Damage on last spray", 75, signal.WorldPos);
+                canister.IgniteFuse();
+            }
+            void OnExplosion(GasExplosionSignal _) => exploded = true;
+
+            signals.Subscribe<AllObjectivesCompletedSignal>(OnCompleted);
+            signals.Subscribe<FireExtinguishedOneSignal>(OnLastExtinguish);
+            signals.Subscribe<GasExplosionSignal>(OnExplosion);
+            try
+            {
+                FirstPersonMotor motor = ctx.Container.Resolve<FirstPersonMotor>();
+                CharacterController controller = motor.GetComponent<CharacterController>();
+                controller.enabled = false;
+                motor.transform.position = new Vector3(fire.Position.x, 0.1f, -17.6f);
+                controller.enabled = true;
+
+                _mouse.MakeCurrent();
+                InputSystem.QueueStateEvent(_mouse, new MouseState().WithButton(MouseButton.Left, true));
+                float deadline = Time.time + 3.5f;
+                while (fire.IsBurning && Time.time < deadline)
+                {
+                    motor.SetLookDirection(fire.Position - motor.CameraPivot.position);
+                    yield return new WaitForFixedUpdate();
+                }
+                InputSystem.QueueStateEvent(_mouse, new MouseState());
+                Assert.IsFalse(fire.IsBurning, "The player must be able to extinguish the recovered fire with LMB");
+                yield return WaitForVictory(loop);
+
+                Assert.IsFalse(exploded, "The canister fuse must still be running when the shift closes");
+                Assert.AreEqual(1, completionCount);
+                Assert.AreEqual(0, fires.ActiveFireCount);
+                Assert.AreEqual(0, receipt.ActiveFires);
+                Assert.AreEqual(earnedBefore + 150, receipt.EarnedDollars);
+                Assert.AreEqual(damageBefore + 75, receipt.DamageDollars);
+                Assert.AreEqual(receipt.EarnedDollars - receipt.DamageDollars, receipt.PaycheckDollars);
+                StringAssert.Contains("7/7 Rescued", firstSummary);
+                StringAssert.Contains("Damage on last spray", firstSummary);
+                int incidentCount = blame.RecentIncidents.Count;
+                string finalPaycheck = paycheck.text;
+
+                signals.TryUnsubscribe<FireExtinguishedOneSignal>(OnLastExtinguish);
+                fire.Reignite();
+                Extinguish(fire);
+                deadline = Time.time + 2.5f;
+                while (!exploded && Time.time < deadline)
+                {
+                    yield return new WaitForFixedUpdate();
+                }
+                Assert.IsTrue(exploded, "The late explosion must still execute");
+                Assert.AreEqual(1, completionCount);
+                Assert.AreEqual(receipt.EarnedDollars, blame.TotalEarnedDollars);
+                Assert.AreEqual(receipt.DamageDollars, blame.TotalDamageDollars);
+                Assert.AreEqual(incidentCount, blame.RecentIncidents.Count);
+                Assert.AreEqual(firstSummary, summary.text);
+                Assert.AreEqual(finalPaycheck, paycheck.text);
+                Assert.IsFalse(receipt.Incidents.Any(i => i.Category == BlameCategory.Explosion));
+            }
+            finally
+            {
+                signals.TryUnsubscribe<AllObjectivesCompletedSignal>(OnCompleted);
+                signals.TryUnsubscribe<FireExtinguishedOneSignal>(OnLastExtinguish);
+                signals.TryUnsubscribe<GasExplosionSignal>(OnExplosion);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator LostDormantSocket_RecoversWithoutIgnitingAndCanBurnLater()
+        {
+            Assert.IsFalse(GameLayers.IsValidFirePose(new Vector3(float.NaN, 1f, 0f), Quaternion.identity));
+            Assert.IsFalse(GameLayers.IsValidFirePose(Vector3.zero, new Quaternion(0f, float.NaN, 0f, 1f)));
+            Assert.IsFalse(GameLayers.IsValidFirePose(Vector3.up * (GameLayers.FireMaxY + 1f), Quaternion.identity));
+
+            SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
+            IFireRegistry fires = ctx.Container.Resolve<IFireRegistry>();
+            int active = fires.ActiveFireCount;
+            for (int i = 0; i < 7; i++)
+            {
+                float recoveryX = i == 6 ? 12.5f : -5f + i * 3f;
+                Vector3 point = new Vector3(recoveryX, 1.2f, -15.5f);
+                Assert.IsFalse(Physics.CheckSphere(point, 1.05f, GameLayers.SolidWaterMask, QueryTriggerInteraction.Ignore));
+                Vector3 approach = new Vector3(recoveryX, 1.2f, -17.6f);
+                Assert.IsFalse(Physics.Linecast(approach, point, GameLayers.SolidWaterMask, QueryTriggerInteraction.Ignore));
+                Assert.IsTrue(Physics.Raycast(approach, Vector3.down, out RaycastHit hit, 2f, GameLayers.EnvironmentMask));
+                Assert.AreEqual("YardGround", hit.collider.name);
+            }
+
+            FireNode socket = GameObject.Find("DormantFireSocket_1").GetComponent<FireNode>();
+            Rigidbody host = socket.GetComponentInParent<Rigidbody>();
+            host.position += Vector3.right * (2f * GameLayers.PlayableMaxX);
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+
+            Assert.IsNull(socket.transform.parent);
+            Assert.AreEqual(new Vector3(4f, 1.2f, -15.5f), socket.Position);
+            Assert.AreEqual(FireNodeState.Dormant, socket.State);
+            Assert.IsFalse(socket.HasEverBurned);
+            Assert.AreEqual(active, fires.ActiveFireCount);
+            socket.ApplyHeat(1f, socket.Position);
+            Assert.AreEqual(FireNodeState.Burning, socket.State);
+            Assert.AreEqual(active + 1, fires.ActiveFireCount);
+        }
+
+        private static IEnumerator WaitForVictory(IGameLoopService loop)
+        {
+            float deadline = Time.time + 2f;
+            while (!loop.HasWon && Time.time < deadline)
+            {
+                yield return null;
+            }
+            Assert.IsTrue(loop.HasWon);
+        }
+
+        private static void Extinguish(IFireTarget fire)
+        {
+            var hit = new WaterHitInfo(fire.Position, Vector3.up, Vector3.forward, 5f, 10f, 1f, null);
+            ((IWaterInteractable)fire).OnWaterHit(in hit);
         }
 
         [UnityTest]
@@ -427,6 +692,8 @@ namespace FlameAndBlame.Tests
         {
             SceneContext ctx = Object.FindFirstObjectByType<SceneContext>();
             IRescueRegistry rescueRegistry = ctx.Container.Resolve<IRescueRegistry>();
+            IFireRegistry fireRegistry = ctx.Container.Resolve<IFireRegistry>();
+            IGameLoopService loop = ctx.Container.Resolve<IGameLoopService>();
             FirstPersonMotor motor = Object.FindFirstObjectByType<FirstPersonMotor>();
             PlayerInteractionController interaction = Object.FindFirstObjectByType<PlayerInteractionController>();
             EvacuationZonePad pad = Object.FindFirstObjectByType<EvacuationZonePad>();
@@ -435,6 +702,20 @@ namespace FlameAndBlame.Tests
                 .FirstOrDefault(r => r.Kind == RescueTargetKind.Cat);
             Assert.IsNotNull(cat, "At least one Cat RescueTarget must exist");
             Assert.IsNotNull(pad, "EvacuationZonePad must exist");
+            foreach (IFireTarget fire in fireRegistry.Fires)
+            {
+                if (fire.IsBurning)
+                {
+                    Extinguish(fire);
+                }
+            }
+            foreach (IRescueTarget target in rescueRegistry.Targets)
+            {
+                if (!ReferenceEquals(target, cat))
+                {
+                    target.MarkRescued(pad.transform.position);
+                }
+            }
 
             // Stand on solid 2nd-floor slab on the house side and look at cat's center
             CharacterController cc = motor.GetComponent<CharacterController>();
@@ -481,7 +762,11 @@ namespace FlameAndBlame.Tests
             }
 
             Assert.IsTrue(cat.IsRescued, "Throwing RescueTarget onto EvacuationZonePad must mark it Rescued");
-            Assert.AreEqual(1, rescueRegistry.RescuedCount);
+            Assert.AreEqual(7, rescueRegistry.RescuedCount);
+            yield return WaitForVictory(loop);
+            GameHudPresenter hud = ctx.Container.Resolve<GameHudPresenter>();
+            Text summary = hud.transform.Find("VictoryBanner/VictorySummaryText").GetComponent<Text>();
+            StringAssert.Contains("7/7 Rescued", summary.text);
         }
 
         [UnityTest]

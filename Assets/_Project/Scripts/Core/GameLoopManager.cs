@@ -14,15 +14,17 @@ namespace FlameAndBlame.Core
 
         private readonly SignalBus _signalBus;
         private readonly List<BlameIncident> _incidents = new List<BlameIncident>(64);
+        private ShiftReceiptSnapshot _receipt;
 
         public int TotalDamageDollars { get; private set; }
         public int TotalEarnedDollars { get; private set; }
         public int ShiftPaycheckDollars => TotalEarnedDollars - TotalDamageDollars;
-        public IReadOnlyList<BlameIncident> RecentIncidents => _incidents;
+        public IReadOnlyList<BlameIncident> RecentIncidents { get; }
 
         public BlameService(SignalBus signalBus)
         {
             _signalBus = signalBus;
+            RecentIncidents = _incidents.AsReadOnly();
         }
 
         public void Initialize()
@@ -39,6 +41,11 @@ namespace FlameAndBlame.Core
 
         public void RecordIncident(BlameCategory category, string description, int dollars, Vector3 worldPos)
         {
+            if (_receipt != null)
+            {
+                return;
+            }
+
             if (dollars < 0)
             {
                 dollars = 0;
@@ -62,13 +69,22 @@ namespace FlameAndBlame.Core
 
         private void HandleFireExtinguished(FireExtinguishedOneSignal _)
         {
-            TotalEarnedDollars += FireExtinguishedRewardDollars;
-            _signalBus.Fire(new PaycheckChangedSignal(ShiftPaycheckDollars, TotalEarnedDollars, TotalDamageDollars, FireExtinguishedRewardDollars));
+            Award(FireExtinguishedRewardDollars);
         }
 
         private void HandleRescueTargetSaved(RescueTargetSavedSignal signal)
         {
             int reward = signal.Kind == RescueTargetKind.Cat ? CatRescuedRewardDollars : PersonRescuedRewardDollars;
+            Award(reward);
+        }
+
+        private void Award(int reward)
+        {
+            if (_receipt != null)
+            {
+                return;
+            }
+
             TotalEarnedDollars += reward;
             _signalBus.Fire(new PaycheckChangedSignal(ShiftPaycheckDollars, TotalEarnedDollars, TotalDamageDollars, reward));
         }
@@ -120,16 +136,42 @@ namespace FlameAndBlame.Core
                 }
             }
 
-            output.Sort((a, b) => b.CostDollars.CompareTo(a.CostDollars));
+            output.Sort((a, b) =>
+            {
+                int byCost = b.CostDollars.CompareTo(a.CostDollars);
+                if (byCost != 0)
+                {
+                    return byCost;
+                }
+
+                int byCategory = a.Category.CompareTo(b.Category);
+                return byCategory != 0 ? byCategory : string.CompareOrdinal(a.Description, b.Description);
+            });
+        }
+
+        public ShiftReceiptSnapshot CloseShift(int rescued, int rescueTotal, int activeFires)
+        {
+            if (_receipt == null)
+            {
+                var incidents = new List<BlameIncident>();
+                BuildAggregatedReceipt(incidents);
+                _receipt = new ShiftReceiptSnapshot(rescued, rescueTotal, activeFires,
+                    TotalEarnedDollars, TotalDamageDollars, incidents);
+            }
+
+            return _receipt;
         }
     }
 
-    public sealed class GameLoopService : IGameLoopService, IInitializable, IDisposable
+    public sealed class GameLoopService : IGameLoopService, IInitializable, ILateTickable, IDisposable
     {
         private readonly SignalBus _signalBus;
         private readonly IInputReader _inputReader;
         private readonly IFireRegistry _fireRegistry;
         private readonly IRescueRegistry _rescueRegistry;
+        private readonly IBlameTrackerService _blameTracker;
+        private bool _checkPending;
+        private bool _restarting;
 
         public bool HasWon { get; private set; }
         public bool IsCursorLocked { get; private set; }
@@ -138,12 +180,14 @@ namespace FlameAndBlame.Core
             SignalBus signalBus,
             IInputReader inputReader,
             IFireRegistry fireRegistry,
-            IRescueRegistry rescueRegistry)
+            IRescueRegistry rescueRegistry,
+            IBlameTrackerService blameTracker)
         {
             _signalBus = signalBus;
             _inputReader = inputReader;
             _fireRegistry = fireRegistry;
             _rescueRegistry = rescueRegistry;
+            _blameTracker = blameTracker;
         }
 
         public void Initialize()
@@ -153,20 +197,21 @@ namespace FlameAndBlame.Core
 
             _inputReader.OnRestartPressed += RestartScene;
             _inputReader.OnToggleCursorPressed += ToggleCursorLock;
-            _signalBus.Subscribe<AllFiresExtinguishedSignal>(HandleObjectiveProgress);
-            _signalBus.Subscribe<RescueCountChangedSignal>(HandleRescueCountChanged);
+            _signalBus.Subscribe<FireExtinguishedOneSignal>(HandleFireExtinguished);
+            _signalBus.Subscribe<RescueTargetSavedSignal>(HandleRescueTargetSaved);
         }
 
         public void Dispose()
         {
             _inputReader.OnRestartPressed -= RestartScene;
             _inputReader.OnToggleCursorPressed -= ToggleCursorLock;
-            _signalBus.TryUnsubscribe<AllFiresExtinguishedSignal>(HandleObjectiveProgress);
-            _signalBus.TryUnsubscribe<RescueCountChangedSignal>(HandleRescueCountChanged);
+            _signalBus.TryUnsubscribe<FireExtinguishedOneSignal>(HandleFireExtinguished);
+            _signalBus.TryUnsubscribe<RescueTargetSavedSignal>(HandleRescueTargetSaved);
         }
 
         public void RestartScene()
         {
+            _restarting = true;
             Time.timeScale = 1f;
             Scene active = SceneManager.GetActiveScene();
             SceneManager.LoadScene(active.buildIndex >= 0 ? active.buildIndex : 0);
@@ -184,35 +229,41 @@ namespace FlameAndBlame.Core
             Cursor.visible = !locked;
         }
 
-        private void HandleObjectiveProgress()
+        private void HandleFireExtinguished(FireExtinguishedOneSignal _)
         {
-            EvaluateWinCondition();
+            QueueWinCheck();
         }
 
-        private void HandleRescueCountChanged(RescueCountChangedSignal _)
+        private void HandleRescueTargetSaved(RescueTargetSavedSignal _)
         {
-            EvaluateWinCondition();
+            QueueWinCheck();
         }
 
-        private void EvaluateWinCondition()
+        private void QueueWinCheck()
         {
-            if (HasWon)
+            // A real objective completion can queue a check. Unregistering scene objects cannot.
+            _checkPending |= _fireRegistry.ActiveFireCount == 0 &&
+                _rescueRegistry.RescuedCount == _rescueRegistry.TotalCount;
+        }
+
+        public void LateTick()
+        {
+            if (!_checkPending || HasWon || _restarting)
             {
                 return;
             }
 
-            if (_fireRegistry.TotalFireCount == 0 && _rescueRegistry.TotalCount == 0)
-            {
-                return;
-            }
+            _checkPending = false;
+            int activeFires = _fireRegistry.ActiveFireCount;
+            int rescued = _rescueRegistry.RescuedCount;
+            int rescueTotal = _rescueRegistry.TotalCount;
 
-            bool firesDone = _fireRegistry.ActiveFireCount == 0;
-            bool rescueDone = _rescueRegistry.TotalCount == 0 || _rescueRegistry.RescuedCount >= _rescueRegistry.TotalCount;
-
-            if (firesDone && rescueDone)
+            if (activeFires == 0 && rescued == rescueTotal &&
+                (_fireRegistry.TotalFireCount > 0 || rescueTotal > 0))
             {
+                ShiftReceiptSnapshot receipt = _blameTracker.CloseShift(rescued, rescueTotal, activeFires);
                 HasWon = true;
-                _signalBus.Fire(new AllObjectivesCompletedSignal());
+                _signalBus.Fire(new AllObjectivesCompletedSignal(receipt));
             }
         }
     }

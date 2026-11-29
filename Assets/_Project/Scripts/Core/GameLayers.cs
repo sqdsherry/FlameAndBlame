@@ -24,12 +24,22 @@ namespace FlameAndBlame.Core
         public const float PlayableMinZ = -26f;
         public const float PlayableMaxZ = 22f;
         public const float VoidMinY = -5f;
+        public const float FireMaxY = 12f;
 
         public static bool IsOutOfPlayableBounds(Vector3 pos)
         {
             return pos.y < VoidMinY
                 || pos.x < PlayableMinX || pos.x > PlayableMaxX
                 || pos.z < PlayableMinZ || pos.z > PlayableMaxZ;
+        }
+
+        public static bool IsValidFirePose(Vector3 position, Quaternion rotation)
+        {
+            return float.IsFinite(position.x) && float.IsFinite(position.y) && float.IsFinite(position.z)
+                && !IsOutOfPlayableBounds(position) && position.y <= FireMaxY
+                && float.IsFinite(rotation.x) && float.IsFinite(rotation.y)
+                && float.IsFinite(rotation.z) && float.IsFinite(rotation.w)
+                && Mathf.Abs(Quaternion.Dot(rotation, rotation) - 1f) < 0.01f;
         }
 
         public static void ApplyCollisionMatrix()
